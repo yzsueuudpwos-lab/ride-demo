@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="司機端示範">
+<title>司機端示範｜附近叫車點</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="map" aria-label="地圖"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title">司機端</span>
+      <span class="demo-tag">示範版</span>
+    </div>
+    <div class="status-pill" id="statusPill"><span class="online-dot"></span>上線中・附近 <b id="nearbyCount">4</b> 位乘客</div>
+    <button class="reset-btn" id="resetTop" type="button" hidden>重設示範</button>
+  </header>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <section class="sheet" id="sheet" aria-label="附近乘客">
+    <div class="grabber" aria-hidden="true"></div>
+
+    <!-- 列表 -->
+    <div class="view" id="viewList">
+      <div class="sheet-head">
+        <h1>附近的叫車乘客</h1>
+        <p class="sub">最近的排第一・點地圖上的點或下面的乘客查看</p>
+      </div>
+      <ul class="rider-list" id="riderList"></ul>
+      <p class="note">示範資料：乘客、地址、車資都是假的。地圖用 OpenStreetMap，正式版會換成 Google 地圖。</p>
+    </div>
+
+    <!-- 乘客詳情 -->
+    <div class="view" id="viewDetail" hidden>
+      <button class="back-btn" id="backBtn" type="button">‹ 返回列表</button>
+      <div class="detail-head">
+        <div class="avatar" id="detailAvatar"></div>
+        <div>
+          <h2 id="detailName"></h2>
+          <p class="sub" id="detailMeta"></p>
+        </div>
+        <div class="fare-badge"><span>預估車資</span><b id="detailFare"></b></div>
+      </div>
+      <div class="trip">
+        <div class="trip-row"><span class="dot pickup"></span><div><small>上車地點</small><b id="detailPickup"></b></div></div>
+        <div class="trip-line"></div>
+        <div class="trip-row"><span class="dot dest"></span><div><small>目的地</small><b id="detailDest"></b></div></div>
+      </div>
+      <p class="trip-meta" id="detailTrip"></p>
+      <button class="cta" id="acceptBtn" type="button">接這單</button>
+      <p class="note">正式版裡，你接下這單後，其他司機畫面上的這個點會立刻消失，不會兩個人搶到同一單。</p>
+    </div>
+
+    <!-- 已接單 -->
+    <div class="view" id="viewAccepted" hidden>
+      <div class="accepted-banner"><span class="check">✓</span> 已接單・請前往上車地點</div>
+      <div class="detail-head">
+        <div class="avatar accepted" id="accAvatar"></div>
+        <div>
+          <h2 id="accName"></h2>
+          <p class="sub" id="accMeta"></p>
+        </div>
+      </div>
+      <div class="trip">
+        <div class="trip-row"><span class="dot pickup"></span><div><small>上車地點</small><b id="accPickup"></b></div></div>
+        <div class="trip-line"></div>
+        <div class="trip-row"><span class="dot dest"></span><div><small>目的地</small><b id="accDest"></b></div></div>
+      </div>
+      <div class="btn-row">
+        <a class="cta nav" id="navBtn" target="_blank" rel="noopener">用 Google 地圖導航</a>
+      </div>
+      <button class="secondary" id="resetBtn" type="button">重設示範</button>
+      <p class="note">正式版裡，你接下這單後，其他司機畫面上的這個點會立刻消失，不會兩個人搶到同一單。</p>
+    </div>
+  </section>
+</div>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="map-adapter.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
