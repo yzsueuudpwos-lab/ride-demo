@@ -1050,3 +1050,184 @@ a:hover { text-decoration: underline; }
   color: #6ee7b7;
   min-height: 18px;
 }
+
+/* ==================== v2.0 跨手機正式版樣式 ==================== */
+.sub-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.sub-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-sub);
+}
+.sub-tab.active {
+  background: var(--amber-bg);
+  border-color: var(--amber);
+  color: var(--amber-bright);
+}
+.red-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--rose);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  animation: beacon-amber 1.8s infinite;
+}
+
+/* 司機名單與審核卡片 */
+.driver-approval-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.driver-card {
+  background: rgba(11, 17, 32, 0.65);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.driver-card.pending_approval { border-left: 4px solid var(--amber); }
+.driver-card.approved { border-left: 4px solid var(--emerald); }
+.driver-card.suspended { border-left: 4px solid var(--rose); opacity: 0.8; }
+
+.driver-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.driver-card-name {
+  font-size: 18px;
+  font-weight: 900;
+}
+.driver-card-sub {
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+
+/* 司機棄單自動重派警示 */
+.reassign-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 800;
+}
+.reassign-top-banner {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(244, 63, 94, 0.14));
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  color: #fef3c7;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* 司機申請／等待核准／停權門禁畫面 */
+.gate-shell {
+  max-width: 520px;
+  margin: 28px auto 48px;
+  padding: 0 16px;
+}
+.gate-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 26px 22px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.gate-card h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+.gate-status-box {
+  padding: 18px;
+  border-radius: 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.gate-status-box.waiting {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+.gate-status-box.suspended {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  color: #fda4af;
+}
+.gate-divider {
+  border-top: 1px dashed var(--border);
+  padding-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* 司機接單後鎖定單一進行中畫面 */
+.locked-job-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reason-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.cancel-notice-box {
+  border: 2px solid var(--rose);
+  background: linear-gradient(160deg, rgba(244, 63, 94, 0.2), #151f32);
+}
+
+@media (max-width: 960px) {
+  .driver-approval-grid { grid-template-columns: 1fr; }
+}

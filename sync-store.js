@@ -1,21 +1,25 @@
 /*
- * 多車隊同步與儲存層（SyncStore）
- * 借鏡架構：
- *  - Fleetbase：以 fleetId 嚴格隔離各車隊訂單、清楚的訂單狀態機
- *  - Namma Yatri：原子鎖單（防兩位司機同時搶到同一張單）與司機行程推進
- * 同步模式：
- *  - 預設：IndexedDB + BroadcastChannel（同瀏覽器多分頁／多視窗即時同步，免伺服器免註冊）
- *  - 進階：預留 Firebase Firestore 接頭（填入 firebaseConfig 即可升級跨手機雲端即時同步＋runTransaction 原子鎖單）
+ * 多車隊雲端即時同步與儲存層（SyncStore v2.0）
+ * 預設連線：Google Firebase Firestore（獨立專案 yzsu-ride-2026）
+ *   - onSnapshot 跨不同手機毫秒級即時推送
+ *   - runTransaction 原子鎖單（防重複搶單）、原子放棄重派、原子客人取消
+ *   - 嚴格多車隊隔離：fleets/{fleetId}/orders 與 fleets/{fleetId}/drivers
+ * 離線降級：若 Firebase SDK 無法載入，自動平滑降級為 IndexedDB + BroadcastChannel 本機多分頁同步
  */
 (function (global) {
   "use strict";
 
-  const DB_NAME = "multifleet_dispatch_v1";
-  const DB_VERSION = 1;
-  const CHANNEL_NAME = "multifleet_dispatch_sync_v1";
-  const FB_CONFIG_KEY = "multifleet_firebase_config_v1";
+  const DEFAULT_FIREBASE_CONFIG = {
+    apiKey: "AIzaSyDZnWMhTNXuOIIyPubdxAIRuJi-g5XYpBg",
+    authDomain: "yzsu-ride-2026.firebaseapp.com",
+    projectId: "yzsu-ride-2026",
+    storageBucket: "yzsu-ride-2026.firebasestorage.app",
+    messagingSenderId: "27641863350",
+    appId: "1:27641863350:web:73ae7428c0745edfc6da17"
+  };
 
-  // 台灣常見地標座標庫（含常用門口顯眼招牌，供離線優雅降級與快速點選）
+  const FB_CONFIG_KEY = "multifleet_firebase_config_v2";
+
   const LANDMARKS = [
     { name: "台北車站", defaultSign: "微風台北車站 東三門 門口", city: "台北市", lat: 25.0478, lng: 121.5170, aliases: ["北車", "台北火車站", "忠孝西路"] },
     { name: "忠孝復興站 3 號出口", defaultSign: "SOGO 復興館 1F 門口", city: "台北市", lat: 25.0416, lng: 121.5438, aliases: ["忠孝復興", "忠孝復興3號出口", "SOGO復興"] },
@@ -34,7 +38,6 @@
     { name: "板橋車站", defaultSign: "環球板橋車站 北二門 門口", city: "新北市", lat: 25.0143, lng: 121.4637, aliases: ["板橋", "新板特區"] },
     { name: "內湖科學園區", defaultSign: "星巴克 瑞光門市 門口", city: "台北市", lat: 25.0797, lng: 121.5753, aliases: ["內科", "瑞光路", "港墘"] },
     { name: "南港展覽館", defaultSign: "南港展覽館 1 館 經貿二路大門", city: "台北市", lat: 25.0562, lng: 121.6181, aliases: ["南港", "LaLaport"] },
-    // 高雄
     { name: "高鐵左營站", defaultSign: "7-ELEVEN 高鐵左營門市 門口", city: "高雄市", lat: 22.6873, lng: 120.3075, aliases: ["左營高鐵", "左營站", "新左營"] },
     { name: "高雄國際機場", defaultSign: "高雄機場 國際線 1號門臨停區", city: "高雄市", lat: 22.5771, lng: 120.3500, aliases: ["小港機場", "高雄機場"] },
     { name: "瑞豐夜市", defaultSign: "屈臣氏 瑞豐裕誠門市 門口", city: "高雄市", lat: 22.6660, lng: 120.2999, aliases: ["瑞豐", "巨蛋", "漢神巨蛋"] },
@@ -43,7 +46,6 @@
     { name: "駁二藝術特區", defaultSign: "誠品生活 駁二店 門口", city: "高雄市", lat: 22.6201, lng: 120.2816, aliases: ["駁二", "鹽埕埔"] },
     { name: "夢時代購物中心", defaultSign: "星巴克 夢時代門市 門口", city: "高雄市", lat: 22.5951, lng: 120.3069, aliases: ["夢時代", "凱旋"] },
     { name: "高雄車站", defaultSign: "高雄車站 建國二路臨停區", city: "高雄市", lat: 22.6396, lng: 120.3026, aliases: ["高雄火車站"] },
-    // 台中
     { name: "高鐵台中站", defaultSign: "7-ELEVEN 高鐵台中門市 門口", city: "台中市", lat: 24.1119, lng: 120.6157, aliases: ["台中高鐵", "烏日高鐵"] },
     { name: "逢甲夜市", defaultSign: "麥當勞 逢甲福星店 門口", city: "台中市", lat: 24.1788, lng: 120.6467, aliases: ["逢甲"] },
     { name: "台中歌劇院", defaultSign: "台中歌劇院 惠來路正門", city: "台中市", lat: 24.1627, lng: 120.6403, aliases: ["七期", "新光三越台中"] }
@@ -59,12 +61,19 @@
   };
 
   const STATUS_META = {
-    pending:   { label: "待搶單",       step: 0, color: "amber" },
-    assigned:  { label: "前往上車點",   step: 1, color: "sky" },
-    arrived:   { label: "已抵達上車點", step: 2, color: "violet" },
-    onboard:   { label: "載客中",       step: 3, color: "emerald" },
-    completed: { label: "已完成",       step: 4, color: "slate" },
-    canceled:  { label: "已取消",       step: -1, color: "rose" }
+    pending:               { label: "待搶單",       step: 0,  color: "amber" },
+    assigned:              { label: "前往上車點",   step: 1,  color: "sky" },
+    arrived:               { label: "已抵達上車點", step: 2,  color: "violet" },
+    onboard:               { label: "載客中",       step: 3,  color: "emerald" },
+    completed:             { label: "已完成",       step: 4,  color: "slate" },
+    canceled:              { label: "已取消",       step: -1, color: "rose" },
+    cancelled_by_customer: { label: "客人已取消",   step: -1, color: "rose" }
+  };
+
+  const DRIVER_STATUS_META = {
+    pending_approval: { label: "待審核",       color: "amber" },
+    approved:         { label: "已核准・可接單", color: "emerald" },
+    suspended:        { label: "已停權",       color: "rose" }
   };
 
   function matchLandmark(text, fallbackCity) {
@@ -84,28 +93,16 @@
     return { name: text, city: fallbackCity || "台北市", lat: center.lat + dLat, lng: center.lng + dLng, approx: true };
   }
 
-  /**
-   * 智慧解析 LINE 群組叫車訊息
-   * 例：「忠孝復興3號出口 到 桃園機場二航 現金1200 陳先生 0912345678 兩件大行李」
-   */
   function parseLineRideText(raw, city) {
     const text = (raw || "").trim();
     if (!text) return null;
 
     const result = {
-      pickup: "",
-      dest: "",
-      fare: "",
-      passengerName: "",
-      passengerPhone: "",
-      vehicleType: "一般四人座",
-      note: "",
-      matchedCount: 0
+      pickup: "", dest: "", fare: "", passengerName: "", passengerPhone: "",
+      vehicleType: "一般四人座", note: "", matchedCount: 0
     };
-
     let work = text.replace(/\r?\n+/g, " ").replace(/\s+/g, " ").trim();
 
-    // 1. 擷取手機
     const phoneMatch = work.match(/09\d{2}[-\s]?\d{3}[-\s]?\d{3}/);
     if (phoneMatch) {
       result.passengerPhone = phoneMatch[0].replace(/[-\s]/g, "");
@@ -113,7 +110,6 @@
       result.matchedCount++;
     }
 
-    // 2. 擷取車資
     const fareMatch = work.match(/(?:現金|車資|預估|報價|NT\$?|\$)\s*(\d{2,5})\s*元?|(\d{2,5})\s*元/i);
     if (fareMatch) {
       result.fare = fareMatch[1] || fareMatch[2];
@@ -121,7 +117,6 @@
       result.matchedCount++;
     }
 
-    // 3. 擷取乘客稱呼
     const nameMatch = work.match(/([\u4e00-\u9fffA-Za-z]{1,4}(?:先生|小姐|女士|大哥|大姐|大姊|老師|經理|總))/);
     if (nameMatch) {
       result.passengerName = nameMatch[1];
@@ -129,16 +124,10 @@
       result.matchedCount++;
     }
 
-    // 4. 擷取車種
-    if (/九人座|9人座|保母車/.test(work)) {
-      result.vehicleType = "九人座商務";
-    } else if (/休旅|SUV|七人座|7人座|大車|Wish/i.test(work)) {
-      result.vehicleType = "休旅／大車";
-    } else if (/多元|黑車|高級|賓士|特斯拉/i.test(work)) {
-      result.vehicleType = "尊榮多元車";
-    }
+    if (/九人座|9人座|保母車/.test(work)) result.vehicleType = "九人座商務";
+    else if (/休旅|SUV|七人座|7人座|大車|Wish/i.test(work)) result.vehicleType = "休旅／大車";
+    else if (/多元|黑車|高級|賓士|特斯拉/i.test(work)) result.vehicleType = "尊榮多元車";
 
-    // 5. 擷取 上車 -> 目的地
     const labeledPickup = work.match(/(?:上車點?|起點|出發)[：:\s]+([^\s,，。]+)/);
     const labeledDest = work.match(/(?:目的地?|下車點?|終點)[：:\s]+([^\s,，。]+)/);
     if (labeledPickup && labeledDest) {
@@ -156,7 +145,6 @@
       }
     }
 
-    // 6. 備註
     const leftover = work
       .replace(/(?:現金|車資|預估|上車|下車|目的|乘客|聯絡|電話)[：:\s]*/g, "")
       .replace(/\s+/g, " ")
@@ -170,16 +158,9 @@
     const dLm = matchLandmark(result.dest, city);
     if (pLm) { result.pickupLat = pLm.lat; result.pickupLng = pLm.lng; }
     if (dLm) { result.destLat = dLm.lat; result.destLng = dLm.lng; }
-
     return result;
   }
 
-  /**
-   * 「看招牌停車」全自動查詢門口商家招牌名稱
-   * 1. OpenStreetMap Nominatim 定位座標與 POI
-   * 2. Overpass API 查半徑 45 公尺內顯眼店家（優先便利商店、咖啡、速食、藥妝、銀行、百貨）
-   * 3. 離線或逾時時優雅降級為常用地標招牌，絕不報錯
-   */
   async function lookupStorefrontSign(address, fallbackLat, fallbackLng, city) {
     const query = (address || "").trim();
     const localLm = matchLandmark(query, city);
@@ -189,8 +170,7 @@
 
     function pushCandidate(name, score, tag) {
       const clean = (name || "").trim();
-      if (!clean) return;
-      if (candidates.some(c => c.name === clean)) return;
+      if (!clean || candidates.some(c => c.name === clean)) return;
       candidates.push({ name: clean, score, tag: tag || "" });
     }
 
@@ -214,11 +194,8 @@
         const res = await fetch(url, Object.assign({}, opts, { signal: ctrl.signal }));
         if (!res.ok) return null;
         return await res.json();
-      } catch (_) {
-        return null;
-      } finally {
-        clearTimeout(timer);
-      }
+      } catch (_) { return null; }
+      finally { clearTimeout(timer); }
     }
 
     if (query) {
@@ -229,10 +206,7 @@
         const hit = nomData[0];
         const nLat = parseFloat(hit.lat);
         const nLng = parseFloat(hit.lon);
-        if (!Number.isNaN(nLat) && !Number.isNaN(nLng)) {
-          lat = nLat;
-          lng = nLng;
-        }
+        if (!Number.isNaN(nLat) && !Number.isNaN(nLng)) { lat = nLat; lng = nLng; }
         const poiName = (hit.namedetails && (hit.namedetails["name:zh"] || hit.namedetails.name)) || hit.name;
         if (poiName && poiName.length <= 24 && !/^\d+號?$/.test(poiName) && poiName !== query) {
           pushCandidate(poiName, scorePoi(poiName, { shop: hit.type }), "Nominatim");
@@ -254,14 +228,11 @@
         headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
         body: "data=" + encodeURIComponent(overpassQuery)
       }, 5000);
-
       if (ovData && Array.isArray(ovData.elements)) {
         for (const el of ovData.elements) {
           const tags = el.tags || {};
           const name = tags["name:zh"] || tags["name:zh-Hant"] || tags.name;
-          if (name) {
-            pushCandidate(name, scorePoi(name, tags), tags.shop || tags.amenity || tags.tourism || "POI");
-          }
+          if (name) pushCandidate(name, scorePoi(name, tags), tags.shop || tags.amenity || tags.tourism || "POI");
         }
       }
     }
@@ -272,12 +243,9 @@
 
     candidates.sort((a, b) => b.score - a.score);
     const fmt = (n) => (/門口|大廳|臨停|大門|旁|柱/.test(n) ? n : n + " 門口");
-    const best = candidates.length ? fmt(candidates[0].name) : "";
-
     return {
-      sign: best,
-      lat,
-      lng,
+      sign: candidates.length ? fmt(candidates[0].name) : "",
+      lat, lng,
       candidates: candidates.slice(0, 4).map(c => fmt(c.name)),
       source: candidates.length ? candidates[0].tag : "none"
     };
@@ -287,304 +255,244 @@
     const now = Date.now();
     const fleets = [
       {
-        id: "paoge",
-        name: "炮哥台北車隊",
-        city: "台北市",
-        contact: "炮哥",
-        phone: "0910-888-168",
+        id: "paoge", name: "炮哥台北車隊", city: "台北市", contact: "炮哥", phone: "0910-888-168",
         driverCenter: { lat: 25.0523, lng: 121.5333, label: "中山區・松江長春路口" },
         createdAt: now - 86400000 * 3
       },
       {
-        id: "azheng",
-        name: "阿正高雄車隊",
-        city: "高雄市",
-        contact: "阿正",
-        phone: "0922-666-520",
+        id: "azheng", name: "阿正高雄車隊", city: "高雄市", contact: "阿正", phone: "0922-666-520",
         driverCenter: { lat: 22.6685, lng: 120.3045, label: "左營巨蛋・博愛二路" },
         createdAt: now - 86400000 * 2
       }
     ];
 
+    const drivers = [
+      { id: "demo-drv-wang", fleetId: "paoge", name: "王大哥（示範）", plate: "TDA-8866", phoneLast4: "8866", status: "approved", isDemo: true, createdAt: now - 86400000 * 2, updatedAt: now - 86400000 * 2 },
+      { id: "demo-drv-ming", fleetId: "paoge", name: "阿明哥", plate: "TDE-5588", phoneLast4: "5588", status: "approved", isDemo: true, createdAt: now - 86400000, updatedAt: now - 86400000 },
+      { id: "demo-drv-chen", fleetId: "azheng", name: "阿雄哥（示範）", plate: "KHA-7799", phoneLast4: "7799", status: "approved", isDemo: true, createdAt: now - 86400000, updatedAt: now - 86400000 }
+    ];
+
     const orders = [
       {
-        id: "ord-pg-101",
-        fleetId: "paoge",
-        status: "pending",
-        pickup: "行天宮站 2 號出口（松江路）",
-        storefrontSign: "7-ELEVEN 行天宮門市 門口",
-        pickupLat: 25.0599,
-        pickupLng: 121.5332,
-        dest: "台北車站（忠孝西路）",
-        destLat: 25.0478,
-        destLng: 121.5170,
-        fare: 220,
-        passengerName: "林小姐",
-        passengerPhone: "0912345601",
-        vehicleType: "一般四人座",
-        note: "站牌旁穿米色外套，趕高鐵",
-        driverId: null,
-        driverName: null,
-        driverPlate: null,
-        version: 1,
-        createdAt: now - 1000 * 60 * 6,
-        updatedAt: now - 1000 * 60 * 6
+        id: "ord-pg-101", fleetId: "paoge", status: "pending",
+        pickup: "行天宮站 2 號出口（松江路）", storefrontSign: "7-ELEVEN 行天宮門市 門口",
+        pickupLat: 25.0599, pickupLng: 121.5332,
+        dest: "台北車站（忠孝西路）", destLat: 25.0478, destLng: 121.5170,
+        fare: 220, passengerName: "林小姐", passengerPhone: "0912345601",
+        vehicleType: "一般四人座", note: "站牌旁穿米色外套，趕高鐵",
+        driverId: null, driverName: null, driverPlate: null,
+        reassignedCount: 0, lastReleasedBy: null, lastReleaseReason: null,
+        version: 1, createdAt: now - 1000 * 60 * 6, updatedAt: now - 1000 * 60 * 6
       },
       {
-        id: "ord-pg-102",
-        fleetId: "paoge",
-        status: "pending",
-        pickup: "松江南京站 5 號出口（南京東路二段）",
-        storefrontSign: "星巴克 松江南京門市 門口",
-        pickupLat: 25.0520,
-        pickupLng: 121.5331,
-        dest: "台北 101（市府路）",
-        destLat: 25.0339,
-        destLng: 121.5645,
-        fare: 280,
-        passengerName: "張先生",
-        passengerPhone: "0988123402",
-        vehicleType: "休旅／大車",
-        note: "兩件登機箱，需要發票收據",
-        driverId: null,
-        driverName: null,
-        driverPlate: null,
-        version: 1,
-        createdAt: now - 1000 * 60 * 3,
-        updatedAt: now - 1000 * 60 * 3
+        id: "ord-pg-102", fleetId: "paoge", status: "pending",
+        pickup: "松江南京站 5 號出口（南京東路二段）", storefrontSign: "星巴克 松江南京門市 門口",
+        pickupLat: 25.0520, pickupLng: 121.5331,
+        dest: "台北 101（市府路）", destLat: 25.0339, destLng: 121.5645,
+        fare: 280, passengerName: "張先生", passengerPhone: "0988123402",
+        vehicleType: "休旅／大車", note: "兩件登機箱，需要發票收據",
+        driverId: null, driverName: null, driverPlate: null,
+        reassignedCount: 0, lastReleasedBy: null, lastReleaseReason: null,
+        version: 1, createdAt: now - 1000 * 60 * 3, updatedAt: now - 1000 * 60 * 3
       },
       {
-        id: "ord-pg-103",
-        fleetId: "paoge",
-        status: "onboard",
-        pickup: "林森北路 錢櫃",
-        storefrontSign: "錢櫃 林森店 1F 大廳前",
-        pickupLat: 25.0548,
-        pickupLng: 121.5256,
-        dest: "板橋車站",
-        destLat: 25.0143,
-        destLng: 121.4637,
-        fare: 420,
-        passengerName: "黃大哥",
-        passengerPhone: "0935777803",
-        vehicleType: "尊榮多元車",
-        note: "熟客，現金結帳",
-        driverId: "drv-li",
-        driverName: "阿明哥",
-        driverPlate: "TDE-5588",
-        version: 3,
-        createdAt: now - 1000 * 60 * 24,
-        updatedAt: now - 1000 * 60 * 9,
-        claimedAt: now - 1000 * 60 * 22,
-        onboardAt: now - 1000 * 60 * 9
+        id: "ord-az-201", fleetId: "azheng", status: "pending",
+        pickup: "高鐵左營站（4 號出口臨停區）", storefrontSign: "7-ELEVEN 高鐵左營門市 門口",
+        pickupLat: 22.6873, pickupLng: 120.3075,
+        dest: "義享天地", destLat: 22.6566, destLng: 120.3065,
+        fare: 260, passengerName: "許小姐", passengerPhone: "0963111201",
+        vehicleType: "一般四人座", note: "剛下高鐵，帶一位小朋友",
+        driverId: null, driverName: null, driverPlate: null,
+        reassignedCount: 0, lastReleasedBy: null, lastReleaseReason: null,
+        version: 1, createdAt: now - 1000 * 60 * 5, updatedAt: now - 1000 * 60 * 5
       },
       {
-        id: "ord-az-201",
-        fleetId: "azheng",
-        status: "pending",
-        pickup: "高鐵左營站（4 號出口臨停區）",
-        storefrontSign: "7-ELEVEN 高鐵左營門市 門口",
-        pickupLat: 22.6873,
-        pickupLng: 120.3075,
-        dest: "義享天地",
-        destLat: 22.6566,
-        destLng: 120.3065,
-        fare: 260,
-        passengerName: "許小姐",
-        passengerPhone: "0963111201",
-        vehicleType: "一般四人座",
-        note: "剛下高鐵，帶一位小朋友",
-        driverId: null,
-        driverName: null,
-        driverPlate: null,
-        version: 1,
-        createdAt: now - 1000 * 60 * 5,
-        updatedAt: now - 1000 * 60 * 5
-      },
-      {
-        id: "ord-az-202",
-        fleetId: "azheng",
-        status: "pending",
-        pickup: "瑞豐夜市（裕誠路入口）",
-        storefrontSign: "屈臣氏 瑞豐裕誠門市 門口",
-        pickupLat: 22.6660,
-        pickupLng: 120.2999,
-        dest: "高雄國際機場",
-        destLat: 22.5771,
-        destLng: 120.3500,
-        fare: 550,
-        passengerName: "蔡先生",
-        passengerPhone: "0975222302",
-        vehicleType: "休旅／大車",
-        note: "三件大行李，趕晚班機",
-        driverId: null,
-        driverName: null,
-        driverPlate: null,
-        version: 1,
-        createdAt: now - 1000 * 60 * 2,
-        updatedAt: now - 1000 * 60 * 2
+        id: "ord-az-202", fleetId: "azheng", status: "pending",
+        pickup: "瑞豐夜市（裕誠路入口）", storefrontSign: "屈臣氏 瑞豐裕誠門市 門口",
+        pickupLat: 22.6660, pickupLng: 120.2999,
+        dest: "高雄國際機場", destLat: 22.5771, destLng: 120.3500,
+        fare: 550, passengerName: "蔡先生", passengerPhone: "0975222302",
+        vehicleType: "休旅／大車", note: "三件大行李，趕晚班機",
+        driverId: null, driverName: null, driverPlate: null,
+        reassignedCount: 0, lastReleasedBy: null, lastReleaseReason: null,
+        version: 1, createdAt: now - 1000 * 60 * 2, updatedAt: now - 1000 * 60 * 2
       }
     ];
 
-    return { fleets, orders };
+    return { fleets, drivers, orders };
   }
 
-  function openDb() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains("fleets")) {
-          db.createObjectStore("fleets", { keyPath: "id" });
-        }
-        if (!db.objectStoreNames.contains("orders")) {
-          const os = db.createObjectStore("orders", { keyPath: "id" });
-          os.createIndex("fleetId", "fleetId", { unique: false });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
+  function getSavedFirebaseConfig() {
+    try {
+      const raw = localStorage.getItem(FB_CONFIG_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return DEFAULT_FIREBASE_CONFIG;
   }
 
-  function idbGetAll(db, storeName) {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, "readonly");
-      const req = tx.objectStore(storeName).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
+  function saveFirebaseConfig(cfg) {
+    if (!cfg) localStorage.removeItem(FB_CONFIG_KEY);
+    else localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg));
   }
 
-  function idbPut(db, storeName, item) {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, "readwrite");
-      tx.objectStore(storeName).put(item);
-      tx.oncomplete = () => resolve(item);
-      tx.onerror = () => reject(tx.error);
-    });
-  }
+  // ===== Firebase Firestore 雲端即時同步引擎 =====
+  function createFirestoreStore(config) {
+    const app = firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(config);
+    const db = firebase.firestore(app);
 
-  function createLocalStore() {
-    let dbPromise = null;
-    const listeners = new Set();
-    let bc = null;
-
-    if (typeof BroadcastChannel !== "undefined") {
-      bc = new BroadcastChannel(CHANNEL_NAME);
-      bc.onmessage = (ev) => {
-        if (ev.data && ev.data.type === "sync") notify(ev.data.reason || "remote");
-      };
-    }
-
-    window.addEventListener("storage", (ev) => {
-      if (ev.key === CHANNEL_NAME) notify("storage");
-    });
-
-    function notify(reason) {
-      listeners.forEach(fn => {
-        try { fn({ reason, mode: "local" }); } catch (e) { console.error(e); }
-      });
-    }
-
-    function broadcast(reason) {
-      if (bc) bc.postMessage({ type: "sync", reason, ts: Date.now() });
-      try { localStorage.setItem(CHANNEL_NAME, String(Date.now()) + ":" + reason); } catch (_) {}
-      notify(reason);
-    }
-
-    async function getDb() {
-      if (!dbPromise) dbPromise = openDb();
-      return dbPromise;
-    }
+    const fleetsCol = () => db.collection("fleets");
+    const ordersCol = (fleetId) => db.collection("fleets").doc(fleetId).collection("orders");
+    const driversCol = (fleetId) => db.collection("fleets").doc(fleetId).collection("drivers");
 
     async function init() {
-      const db = await getDb();
-      const existingFleets = await idbGetAll(db, "fleets");
-      if (!existingFleets.length) await resetDemoData();
-      return { mode: "local", modeLabel: "本機多分頁即時同步（IndexedDB + BroadcastChannel）" };
+      const snap = await fleetsCol().limit(1).get();
+      if (snap.empty) {
+        await seedInitialData();
+      }
+      return {
+        mode: "firebase",
+        projectId: config.projectId,
+        modeLabel: "☁️ Firebase 跨手機即時同步（" + config.projectId + "）"
+      };
+    }
+
+    async function seedInitialData() {
+      const seed = buildSeedData();
+      const batch = db.batch();
+      seed.fleets.forEach(f => batch.set(fleetsCol().doc(f.id), f, { merge: true }));
+      seed.drivers.forEach(d => batch.set(driversCol(d.fleetId).doc(d.id), d, { merge: true }));
+      seed.orders.forEach(o => batch.set(ordersCol(o.fleetId).doc(o.id), o, { merge: true }));
+      await batch.commit();
     }
 
     async function resetDemoData() {
-      const db = await getDb();
       const seed = buildSeedData();
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction(["fleets", "orders"], "readwrite");
-        tx.objectStore("fleets").clear();
-        tx.objectStore("orders").clear();
-        seed.fleets.forEach(f => tx.objectStore("fleets").put(f));
-        seed.orders.forEach(o => tx.objectStore("orders").put(o));
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-      broadcast("reset");
+      const batch = db.batch();
+      seed.fleets.forEach(f => batch.set(fleetsCol().doc(f.id), f));
+      seed.drivers.forEach(d => batch.set(driversCol(d.fleetId).doc(d.id), d));
+      seed.orders.forEach(o => batch.set(ordersCol(o.fleetId).doc(o.id), o));
+      await batch.commit();
     }
 
     async function getFleets() {
-      const db = await getDb();
-      const list = await idbGetAll(db, "fleets");
+      const snap = await fleetsCol().get();
+      const list = snap.docs.map(d => d.data());
       return list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     }
 
+    function subscribeFleets(cb) {
+      return fleetsCol().onSnapshot(snap => {
+        const list = snap.docs.map(d => d.data()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        cb(list);
+      }, err => console.error("fleets onSnapshot error:", err));
+    }
+
     async function createFleet({ id, name, city, contact, phone }) {
-      const db = await getDb();
       const cleanId = (id || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "") ||
         ("fleet-" + Math.random().toString(36).slice(2, 7));
-      const existing = await idbGetAll(db, "fleets");
-      if (existing.some(f => f.id === cleanId)) {
-        throw new Error("車隊代碼「" + cleanId + "」已存在，請換一個代碼");
-      }
+      const ref = fleetsCol().doc(cleanId);
+      const exists = await ref.get();
+      if (exists.exists) throw new Error("車隊代碼「" + cleanId + "」已存在，請換一個代碼");
       const center = CITY_CENTERS[city] || CITY_CENTERS["台北市"];
       const fleet = {
-        id: cleanId,
-        name: name.trim(),
-        city: city || "台北市",
+        id: cleanId, name: name.trim(), city: city || "台北市",
         contact: (contact || "").trim() || "車隊調度員",
         phone: (phone || "").trim(),
         driverCenter: center,
         createdAt: Date.now()
       };
-      await idbPut(db, "fleets", fleet);
-      broadcast("fleet:created");
+      await ref.set(fleet);
+      // 同步建一位示範司機方便立即展示
+      await driversCol(cleanId).doc("demo-drv-" + cleanId).set({
+        id: "demo-drv-" + cleanId, fleetId: cleanId,
+        name: "示範司機", plate: "DEMO-888", phoneLast4: "0888",
+        status: "approved", isDemo: true, createdAt: Date.now(), updatedAt: Date.now()
+      });
       return fleet;
     }
 
-    async function getAllOrders() {
-      const db = await getDb();
-      const list = await idbGetAll(db, "orders");
-      return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    async function getAllOrdersForFleets(fleetIds) {
+      const results = await Promise.all(fleetIds.map(async fid => {
+        const snap = await ordersCol(fid).get();
+        return snap.docs.map(d => d.data());
+      }));
+      return results.flat().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
 
-    async function getOrdersByFleet(fleetId) {
-      if (!fleetId) return [];
-      const db = await getDb();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction("orders", "readonly");
-        const idx = tx.objectStore("orders").index("fleetId");
-        const req = idx.getAll(IDBKeyRange.only(fleetId));
-        req.onsuccess = () => {
-          const list = (req.result || []).filter(o => o.fleetId === fleetId);
-          list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-          resolve(list);
-        };
-        req.onerror = () => reject(req.error);
+    function subscribeFleetOrders(fleetId, cb) {
+      return ordersCol(fleetId).onSnapshot(snap => {
+        const list = snap.docs.map(d => d.data())
+          .filter(o => o.fleetId === fleetId)
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        cb(list);
+      }, err => console.error("orders onSnapshot error:", err));
+    }
+
+    function subscribeFleetDrivers(fleetId, cb) {
+      return driversCol(fleetId).onSnapshot(snap => {
+        const list = snap.docs.map(d => d.data())
+          .filter(d => d.fleetId === fleetId)
+          .sort((a, b) => {
+            const rank = { pending_approval: 0, approved: 1, suspended: 2 };
+            const r = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
+            return r !== 0 ? r : (b.createdAt || 0) - (a.createdAt || 0);
+          });
+        cb(list);
+      }, err => console.error("drivers onSnapshot error:", err));
+    }
+
+    function subscribeDriverRecord(fleetId, driverId, cb) {
+      return driversCol(fleetId).doc(driverId).onSnapshot(doc => {
+        cb(doc.exists ? doc.data() : null);
+      }, err => console.error("driver doc onSnapshot error:", err));
+    }
+
+    async function getDemoDriver(fleetId) {
+      const snap = await driversCol(fleetId).where("isDemo", "==", true).limit(1).get();
+      if (!snap.empty) return snap.docs[0].data();
+      const d = {
+        id: "demo-drv-" + fleetId, fleetId, name: "王大哥（示範）", plate: "TDA-8866",
+        phoneLast4: "8866", status: "approved", isDemo: true, createdAt: Date.now(), updatedAt: Date.now()
+      };
+      await driversCol(fleetId).doc(d.id).set(d);
+      return d;
+    }
+
+    async function registerDriver(fleetId, { name, plate, phoneLast4 }) {
+      const cleanPlate = plate.trim().toUpperCase().replace(/\s+/g, "");
+      const id = "drv-" + cleanPlate.replace(/[^A-Z0-9]/g, "").toLowerCase() + "-" + phoneLast4.trim();
+      const now = Date.now();
+      const ref = driversCol(fleetId).doc(id);
+      const snap = await ref.get();
+      if (snap.exists) {
+        return snap.data();
+      }
+      const rec = {
+        id, fleetId, name: name.trim(), plate: cleanPlate,
+        phoneLast4: phoneLast4.trim(),
+        status: "pending_approval",
+        isDemo: false,
+        createdAt: now, updatedAt: now
+      };
+      await ref.set(rec);
+      return rec;
+    }
+
+    async function updateDriverStatus(fleetId, driverId, status) {
+      await driversCol(fleetId).doc(driverId).update({
+        status, updatedAt: Date.now()
       });
     }
 
     async function createOrder(fleetId, data) {
-      if (!fleetId) throw new Error("缺少車隊代碼");
-      const db = await getDb();
-      const fleets = await idbGetAll(db, "fleets");
-      const fleet = fleets.find(f => f.id === fleetId);
-      const city = fleet ? fleet.city : "台北市";
+      const fleetSnap = await fleetsCol().doc(fleetId).get();
+      const city = fleetSnap.exists ? fleetSnap.data().city : "台北市";
       const pLm = matchLandmark(data.pickup, city);
       const dLm = matchLandmark(data.dest, city);
-
       const now = Date.now();
+      const id = "ord-" + fleetId.slice(0, 4) + "-" + String(now).slice(-6) + Math.floor(Math.random() * 10);
       const order = {
-        id: "ord-" + fleetId.slice(0, 4) + "-" + String(now).slice(-5) + Math.floor(Math.random() * 10),
-        fleetId,
-        status: "pending",
+        id, fleetId, status: "pending",
         pickup: data.pickup.trim(),
         storefrontSign: (data.storefrontSign || "").trim() || (pLm && pLm.defaultSign) || "",
         pickupLat: typeof data.pickupLat === "number" ? data.pickupLat : pLm.lat,
@@ -598,158 +506,180 @@
         vehicleType: data.vehicleType || "一般四人座",
         note: (data.note || "").trim(),
         rawLineText: (data.rawLineText || "").trim(),
-        driverId: null,
-        driverName: null,
-        driverPlate: null,
-        version: 1,
-        createdAt: now,
-        updatedAt: now
+        driverId: null, driverName: null, driverPlate: null,
+        reassignedCount: 0, lastReleasedBy: null, lastReleaseReason: null, lastReleasedAt: null,
+        cancelNoticeForDriverId: null, cancelledAt: null,
+        version: 1, createdAt: now, updatedAt: now
       };
-      await idbPut(db, "orders", order);
-      broadcast("order:created:" + fleetId);
+      await ordersCol(fleetId).doc(id).set(order);
       return order;
-    }
-
-    async function claimOrder(orderId, fleetId, driver) {
-      const db = await getDb();
-      const res = await new Promise((resolve, reject) => {
-        const tx = db.transaction("orders", "readwrite");
-        const store = tx.objectStore("orders");
-        const req = store.get(orderId);
-        let outcome = null;
-        req.onsuccess = () => {
-          const ord = req.result;
-          if (!ord || ord.fleetId !== fleetId) {
-            outcome = { ok: false, reason: "找不到這筆車隊訂單" };
-            return;
-          }
-          if (ord.status !== "pending") {
-            outcome = { ok: false, reason: "手慢一步！這筆單已被 " + (ord.driverName || "其他司機") + " 搶走了" };
-            return;
-          }
-          const now = Date.now();
-          ord.status = "assigned";
-          ord.driverId = driver.id;
-          ord.driverName = driver.name;
-          ord.driverPlate = driver.plate;
-          ord.claimedAt = now;
-          ord.updatedAt = now;
-          ord.version = (ord.version || 1) + 1;
-          store.put(ord);
-          outcome = { ok: true, order: ord };
-        };
-        tx.oncomplete = () => resolve(outcome);
-        tx.onerror = () => reject(tx.error);
-      });
-      if (res && res.ok) broadcast("order:claimed:" + fleetId);
-      return res;
-    }
-
-    async function updateOrderStatus(orderId, fleetId, nextStatus, extra = {}) {
-      const db = await getDb();
-      const res = await new Promise((resolve, reject) => {
-        const tx = db.transaction("orders", "readwrite");
-        const store = tx.objectStore("orders");
-        const req = store.get(orderId);
-        let outcome = null;
-        req.onsuccess = () => {
-          const ord = req.result;
-          if (!ord || ord.fleetId !== fleetId) {
-            outcome = { ok: false, reason: "找不到訂單" };
-            return;
-          }
-          const now = Date.now();
-          ord.status = nextStatus;
-          ord.updatedAt = now;
-          ord.version = (ord.version || 1) + 1;
-          if (nextStatus === "arrived") ord.arrivedAt = now;
-          if (nextStatus === "onboard") ord.onboardAt = now;
-          if (nextStatus === "completed") ord.completedAt = now;
-          if (nextStatus === "canceled") ord.canceledAt = now;
-          if (nextStatus === "pending") {
-            ord.driverId = null;
-            ord.driverName = null;
-            ord.driverPlate = null;
-            ord.claimedAt = null;
-          }
-          Object.assign(ord, extra);
-          store.put(ord);
-          outcome = { ok: true, order: ord };
-        };
-        tx.oncomplete = () => resolve(outcome);
-        tx.onerror = () => reject(tx.error);
-      });
-      if (res && res.ok) broadcast("order:updated:" + fleetId);
-      return res;
     }
 
     async function patchOrderSign(orderId, fleetId, storefrontSign, lat, lng) {
       if (!storefrontSign) return null;
-      const db = await getDb();
-      const updated = await new Promise((resolve, reject) => {
-        const tx = db.transaction("orders", "readwrite");
-        const store = tx.objectStore("orders");
-        const req = store.get(orderId);
-        let out = null;
-        req.onsuccess = () => {
-          const ord = req.result;
-          if (!ord || ord.fleetId !== fleetId) return;
-          ord.storefrontSign = storefrontSign;
-          if (typeof lat === "number" && typeof lng === "number") {
-            ord.pickupLat = lat;
-            ord.pickupLng = lng;
-          }
-          ord.updatedAt = Date.now();
-          store.put(ord);
-          out = ord;
-        };
-        tx.oncomplete = () => resolve(out);
-        tx.onerror = () => reject(tx.error);
+      const patch = { storefrontSign, updatedAt: Date.now() };
+      if (typeof lat === "number" && typeof lng === "number") {
+        patch.pickupLat = lat;
+        patch.pickupLng = lng;
+      }
+      await ordersCol(fleetId).doc(orderId).update(patch);
+      return patch;
+    }
+
+    /**
+     * Firestore runTransaction 原子鎖單（跨不同手機絕不重複搶單）
+     */
+    async function claimOrder(orderId, fleetId, driver) {
+      const ref = ordersCol(fleetId).doc(orderId);
+      const drvRef = driversCol(fleetId).doc(driver.id);
+      return db.runTransaction(async (tx) => {
+        const [ordSnap, drvSnap] = await Promise.all([tx.get(ref), tx.get(drvRef)]);
+        if (!drvSnap.exists || drvSnap.data().status !== "approved") {
+          return { ok: false, reason: "您的司機帳號尚未核准或已被停權，無法搶單" };
+        }
+        if (!ordSnap.exists) return { ok: false, reason: "找不到這筆訂單" };
+        const ord = ordSnap.data();
+        if (ord.fleetId !== fleetId) return { ok: false, reason: "訂單不屬於本車隊" };
+        if (ord.status !== "pending") {
+          return { ok: false, reason: "手慢一步！這筆單已被 " + (ord.driverName || "其他司機") + " 搶走了" };
+        }
+        const now = Date.now();
+        const updated = Object.assign({}, ord, {
+          status: "assigned",
+          driverId: driver.id,
+          driverName: driver.name,
+          driverPlate: driver.plate,
+          claimedAt: now,
+          updatedAt: now,
+          version: (ord.version || 1) + 1
+        });
+        tx.update(ref, {
+          status: "assigned",
+          driverId: driver.id,
+          driverName: driver.name,
+          driverPlate: driver.plate,
+          claimedAt: now,
+          updatedAt: now,
+          version: updated.version
+        });
+        return { ok: true, order: updated };
       });
-      if (updated) broadcast("order:sign:" + fleetId);
-      return updated;
     }
 
-    function subscribe(fn) {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
+    /**
+     * 司機放棄這單：原子交易重設回 pending，記錄 reassignedCount 與 lastReleasedBy，即時重派給同群其他司機
+     */
+    async function releaseOrderByDriver(orderId, fleetId, driver, reason) {
+      const ref = ordersCol(fleetId).doc(orderId);
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { ok: false, reason: "找不到訂單" };
+        const ord = snap.data();
+        if (ord.driverId !== driver.id) return { ok: false, reason: "這筆單目前不在您名下" };
+        if (!["assigned", "arrived", "onboard"].includes(ord.status)) {
+          return { ok: false, reason: "目前狀態無法放棄" };
+        }
+        const now = Date.now();
+        const nextCount = (ord.reassignedCount || 0) + 1;
+        tx.update(ref, {
+          status: "pending",
+          driverId: null,
+          driverName: null,
+          driverPlate: null,
+          claimedAt: null,
+          reassignedCount: nextCount,
+          lastReleasedBy: driver.name + "（" + driver.plate + "）",
+          lastReleaseReason: reason || "司機臨時有事",
+          lastReleasedAt: now,
+          updatedAt: now,
+          version: (ord.version || 1) + 1
+        });
+        return { ok: true, reassignedCount: nextCount };
+      });
     }
 
-    function getFirebaseConfig() {
-      try {
-        const raw = localStorage.getItem(FB_CONFIG_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch (_) { return null; }
+    /**
+     * 群主按「客人取消」：轉為終態 cancelled_by_customer，不再重派，若已有司機接單則即時通知該司機
+     */
+    async function cancelOrderByCustomer(orderId, fleetId) {
+      const ref = ordersCol(fleetId).doc(orderId);
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { ok: false, reason: "找不到訂單" };
+        const ord = snap.data();
+        if (ord.status === "completed" || ord.status === "cancelled_by_customer") {
+          return { ok: false, reason: "訂單已結束" };
+        }
+        const now = Date.now();
+        tx.update(ref, {
+          status: "cancelled_by_customer",
+          cancelNoticeForDriverId: ord.driverId || null,
+          cancelledAt: now,
+          updatedAt: now,
+          version: (ord.version || 1) + 1
+        });
+        return { ok: true, hadDriver: !!ord.driverId, driverName: ord.driverName };
+      });
     }
 
-    function saveFirebaseConfig(cfg) {
-      if (!cfg) localStorage.removeItem(FB_CONFIG_KEY);
-      else localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg));
+    async function updateOrderStatus(orderId, fleetId, nextStatus) {
+      const ref = ordersCol(fleetId).doc(orderId);
+      const now = Date.now();
+      const patch = { status: nextStatus, updatedAt: now };
+      if (nextStatus === "arrived") patch.arrivedAt = now;
+      if (nextStatus === "onboard") patch.onboardAt = now;
+      if (nextStatus === "completed") patch.completedAt = now;
+      if (nextStatus === "pending") {
+        patch.driverId = null;
+        patch.driverName = null;
+        patch.driverPlate = null;
+        patch.claimedAt = null;
+      }
+      await ref.update(patch);
+      return { ok: true };
     }
 
     return {
-      mode: "local",
+      mode: "firebase",
+      projectId: config.projectId,
       init,
       resetDemoData,
       getFleets,
+      subscribeFleets,
       createFleet,
-      getAllOrders,
-      getOrdersByFleet,
+      getAllOrdersForFleets,
+      subscribeFleetOrders,
+      subscribeFleetDrivers,
+      subscribeDriverRecord,
+      getDemoDriver,
+      registerDriver,
+      updateDriverStatus,
       createOrder,
-      claimOrder,
-      updateOrderStatus,
       patchOrderSign,
-      subscribe,
-      getFirebaseConfig,
+      claimOrder,
+      releaseOrderByDriver,
+      cancelOrderByCustomer,
+      updateOrderStatus,
+      getFirebaseConfig: getSavedFirebaseConfig,
       saveFirebaseConfig
     };
   }
 
+  function create() {
+    const cfg = getSavedFirebaseConfig();
+    if (typeof firebase !== "undefined" && firebase.firestore && cfg && cfg.projectId) {
+      return createFirestoreStore(cfg);
+    }
+    throw new Error("Firebase Firestore SDK 尚未載入，請確認網路連線");
+  }
+
   global.SyncStore = {
-    create: createLocalStore,
+    create,
+    DEFAULT_FIREBASE_CONFIG,
     LANDMARKS,
     CITY_CENTERS,
     STATUS_META,
+    DRIVER_STATUS_META,
     matchLandmark,
     parseLineRideText,
     lookupStorefrontSign
