@@ -10,9 +10,46 @@
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="styles.css">
+  <style>
+    /* 2026-12-18 總管頁 Google 登入鎖 */
+    .admin-auth-gate { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+    .admin-auth-gate[hidden] { display: none !important; }
+    .admin-auth-card { width: 100%; max-width: 380px; background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 18px; padding: 28px 22px; text-align: center; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+    .admin-auth-icon { font-size: 40px; line-height: 1; margin-bottom: 12px; }
+    .admin-auth-card h1 { font-size: 22px; margin: 0 0 8px; color: var(--text); }
+    .admin-auth-sub { color: var(--text-sub); font-size: 15px; margin: 0 0 20px; }
+    .admin-auth-card .btn { width: 100%; justify-content: center; min-height: 48px; font-size: 16px; }
+    .admin-auth-google { display: inline-flex; align-items: center; gap: 10px; background: #fff; color: #1f2937; border: 1px solid #dadce0; font-weight: 600; }
+    .admin-auth-google:hover { background: #f3f4f6; }
+    .admin-auth-google:disabled { opacity: 0.6; }
+    .admin-auth-msg { margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5; text-align: left; background: rgba(239, 68, 68, 0.12); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); word-break: break-all; }
+    .admin-auth-msg[hidden] { display: none !important; }
+    .admin-auth-status { margin: 14px 0 0; color: var(--text-muted); font-size: 13px; }
+    .admin-auth-status[hidden] { display: none !important; }
+    .admin-email-badge { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-sub); background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 999px; padding: 4px 10px; }
+    .admin-email-badge[hidden] { display: none !important; }
+    #btnAdminLogout { padding: 4px 10px; font-size: 13px; }
+    #btnAdminLogout[hidden] { display: none !important; }
+    @media (max-width: 480px) { .admin-email-badge { max-width: 38vw; } }
+  </style>
 </head>
-<body class="page-admin">
-  <header class="navbar simple-navbar">
+<body class="page-admin admin-locked">
+  <div class="admin-auth-gate" id="adminAuthGate">
+    <div class="admin-auth-card" role="main" aria-labelledby="adminAuthTitle">
+      <div class="admin-auth-icon" aria-hidden="true">🔐</div>
+      <h1 id="adminAuthTitle">總管全覽頁登入</h1>
+      <p class="admin-auth-sub">本頁僅限管理員 Google 帳號進入</p>
+      <p class="admin-auth-msg" id="adminAuthMsg" role="alert" hidden></p>
+      <button type="button" class="btn admin-auth-google" id="btnAdminGoogleLogin">
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        <span>使用 Google 帳號登入</span>
+      </button>
+      <button type="button" class="btn btn-ghost" id="btnAdminSwitchAccount" hidden style="margin-top:10px;">切換帳號</button>
+      <p class="admin-auth-status" id="adminAuthStatus">正在確認登入狀態…</p>
+    </div>
+  </div>
+
+  <header class="navbar simple-navbar" hidden>
     <div class="nav-brand">
       <div class="brand-mark">🏢</div>
       <div class="brand-text">
@@ -22,10 +59,12 @@
     </div>
     <div class="nav-actions">
       <span class="sync-pill"><span class="live-dot"></span><span id="syncModeLabel">連線中…</span></span>
+      <span class="admin-email-badge" id="adminEmailBadge" hidden></span>
+      <button type="button" class="btn btn-ghost" id="btnAdminLogout" hidden>登出</button>
     </div>
   </header>
 
-  <main class="page-shell">
+  <main class="page-shell" hidden>
     <div class="section-header">
       <div>
         <h1>總管後台（全平台總覽）</h1>
@@ -80,7 +119,7 @@
     </section>
   </main>
 
-  <footer class="site-footer"><div>多車隊即時叫車派單系統 v2.2｜宇智速 AI 工作室</div></footer>
+  <footer class="site-footer" hidden><div>多車隊即時叫車派單系統 v2.2｜宇智速 AI 工作室</div></footer>
 
   <div class="modal-backdrop" id="modalNewFleet" hidden>
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="newFleetTitle">
@@ -128,8 +167,156 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="sync-store.js"></script>
   <script src="shared.js"></script>
-  <script src="admin.js"></script>
+  <script>
+  /*
+   * 2026-12-18 總管頁 Google 登入鎖：只有 ADMIN_EMAIL 登入後，才顯示後台並載入 admin.js
+   * （admin.js 一載入就會開始訂閱 Firestore，所以未通過驗證前完全不載入）。
+   */
+  (function () {
+    "use strict";
+    var ADMIN_EMAIL = "yzsueuudpwos@gmail.com";
+    var gate = document.getElementById("adminAuthGate");
+    var msg = document.getElementById("adminAuthMsg");
+    var statusEl = document.getElementById("adminAuthStatus");
+    var loginBtn = document.getElementById("btnAdminGoogleLogin");
+    var switchBtn = document.getElementById("btnAdminSwitchAccount");
+    var logoutBtn = document.getElementById("btnAdminLogout");
+    var emailBadge = document.getElementById("adminEmailBadge");
+    var dashboardEls = [
+      document.querySelector("body.page-admin > header.simple-navbar"),
+      document.querySelector("body.page-admin > main.page-shell"),
+      document.querySelector("body.page-admin > footer.site-footer")
+    ];
+    var adminLoaded = false;
+    var deniedEmail = null;
+    var auth = null;
+
+    function showMsg(text) {
+      msg.textContent = text || "";
+      msg.hidden = !text;
+    }
+    function setStatus(text) {
+      statusEl.textContent = text || "";
+      statusEl.hidden = !text;
+    }
+    function showGate(denied) {
+      dashboardEls.forEach(function (el) { if (el) el.hidden = true; });
+      gate.hidden = false;
+      document.body.classList.add("admin-locked");
+      switchBtn.hidden = !denied;
+    }
+    function showDashboard(email) {
+      gate.hidden = true;
+      dashboardEls.forEach(function (el) { if (el) el.hidden = false; });
+      document.body.classList.remove("admin-locked");
+      emailBadge.textContent = email;
+      emailBadge.hidden = false;
+      logoutBtn.hidden = false;
+    }
+    function loadAdminScript() {
+      if (adminLoaded) return;
+      adminLoaded = true;
+      var s = document.createElement("script");
+      s.src = "admin.js";
+      s.onerror = function () { adminLoaded = false; console.error("admin.js 載入失敗"); };
+      document.body.appendChild(s);
+    }
+    function friendlyError(err) {
+      var code = (err && err.code) || "";
+      if (code === "auth/unauthorized-domain") return "這個網址尚未加入 Firebase 授權網域，無法使用 Google 登入。（auth/unauthorized-domain）";
+      if (code === "auth/operation-not-allowed" || code === "auth/configuration-not-found") return "Firebase 尚未啟用 Google 登入，請先在 Firebase 後台開啟。（" + code + "）";
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "登入視窗已關閉，請再按一次「使用 Google 帳號登入」。";
+      if (code === "auth/network-request-failed") return "網路連線失敗，請確認網路後再試一次。";
+      if (code === "auth/user-disabled") return "此 Google 帳號已被停用。";
+      if (code === "auth/internal-error") return "登入時發生錯誤，請稍後再試。（auth/internal-error）";
+      return "登入失敗，請再試一次。" + (code ? "（" + code + "）" : "");
+    }
+    function showDenied(email) {
+      showGate(true);
+      setStatus("");
+      showMsg("此帳號（" + email + "）沒有總管權限，請改用管理員 Google 帳號登入。");
+    }
+
+    function startGoogleSignIn(forceSelect) {
+      if (!auth) return;
+      showMsg("");
+      loginBtn.disabled = true;
+      switchBtn.disabled = true;
+      var provider = new firebase.auth.GoogleAuthProvider();
+      if (forceSelect) provider.setCustomParameters({ prompt: "select_account" });
+      auth.signInWithPopup(provider).catch(function (err) {
+        var code = (err && err.code) || "";
+        if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment" || code === "auth/web-storage-unsupported") {
+          setStatus("正在前往 Google 登入…");
+          return auth.signInWithRedirect(provider).catch(function (e2) { showMsg(friendlyError(e2)); setStatus(""); });
+        }
+        showMsg(friendlyError(err));
+      }).then(function () {
+        loginBtn.disabled = false;
+        switchBtn.disabled = false;
+      });
+    }
+
+    loginBtn.addEventListener("click", function () { deniedEmail = null; startGoogleSignIn(false); });
+    switchBtn.addEventListener("click", function () {
+      deniedEmail = null;
+      var go = function () { showMsg(""); switchBtn.hidden = true; startGoogleSignIn(true); };
+      if (auth && auth.currentUser) auth.signOut().then(go, go); else go();
+    });
+    logoutBtn.addEventListener("click", function () {
+      logoutBtn.disabled = true;
+      Promise.resolve(auth && auth.signOut()).then(function () { location.reload(); }, function () { location.reload(); });
+    });
+
+    showGate(false);
+
+    if (typeof firebase === "undefined" || !firebase.auth) {
+      setStatus("");
+      showMsg("登入元件載入失敗，請確認網路連線後重新整理。");
+      return;
+    }
+    try {
+      var cfg = (window.SyncStore && SyncStore.DEFAULT_FIREBASE_CONFIG) || null;
+      var app = firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(cfg);
+      auth = firebase.auth(app);
+    } catch (e) {
+      setStatus("");
+      showMsg("登入元件初始化失敗：" + (e && e.message ? e.message : e));
+      return;
+    }
+
+    auth.getRedirectResult().catch(function (err) {
+      showMsg(friendlyError(err));
+    });
+
+    auth.onAuthStateChanged(function (user) {
+      if (!user) {
+        if (adminLoaded) { location.reload(); return; }
+        if (deniedEmail) { showDenied(deniedEmail); return; }
+        showGate(false);
+        setStatus("");
+        return;
+      }
+      var email = String(user.email || "").toLowerCase();
+      if (email === ADMIN_EMAIL) {
+        deniedEmail = null;
+        showMsg("");
+        showDashboard(user.email);
+        loadAdminScript();
+        return;
+      }
+      deniedEmail = user.email || "（無電子郵件）";
+      showDenied(deniedEmail);
+      auth.signOut().catch(function () {});
+    }, function (err) {
+      showGate(false);
+      setStatus("");
+      showMsg(friendlyError(err));
+    });
+  })();
+  </script>
 </body>
 </html>
