@@ -368,10 +368,7 @@
     const driversCol = (fleetId) => db.collection("fleets").doc(fleetId).collection("drivers");
 
     async function init() {
-      const snap = await fleetsCol().limit(1).get();
-      if (snap.empty) {
-        await seedInitialData();
-      }
+      // 2026-12-18 清空示範資料後停用自動植入：資料庫是空的就維持空的，不再自動建立示範車隊
       return {
         mode: "firebase",
         projectId: config.projectId,

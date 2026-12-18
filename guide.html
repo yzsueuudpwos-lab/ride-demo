@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23f59e0b'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='24' font-family='sans-serif' font-weight='bold' fill='%230b1120'%3E%E6%B4%BE%3C/text%3E%3C/svg%3E">
+  <meta name="robots" content="noindex">
+  <title>叫車即時派單系統｜操作教學影片</title>
+  <meta name="description" content="車隊群主操作教學與司機接單操作教學影片，手機直接播放，司機版可直接轉傳給司機。">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-landing page-guide">
+  <header class="navbar simple-navbar signup-navbar">
+    <div class="nav-brand">
+      <div class="brand-mark">派</div>
+      <div class="brand-text">
+        <strong>LINE 車隊派單系統</strong>
+        <small>操作教學影片</small>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <a class="btn btn-primary btn-sm" href="./">免費開通</a>
+    </div>
+  </header>
+
+  <main class="signup-shell guide-shell">
+    <section class="guide-hero">
+      <h1>叫車即時派單系統｜操作教學影片</h1>
+      <p>兩支都不到 1 分鐘，手機直接點播放就能看。群主先看第 ① 支，司機看第 ② 支。</p>
+    </section>
+
+    <section class="guide-card" aria-labelledby="guideFleetTitle">
+      <h2 id="guideFleetTitle">① 車隊群主操作教學（54 秒）</h2>
+      <p class="guide-desc">審核司機、看上線司機、10 秒派單、未接單地圖，以及客人取消與司機放棄自動重派。</p>
+      <video class="guide-video" controls playsinline preload="metadata" src="./videos/fleet-guide.mp4"></video>
+      <div class="guide-btns">
+        <a class="btn btn-sky" href="./videos/fleet-guide.mp4" download="叫車系統教學_車隊群主版.mp4">⬇️ 下載群主版影片</a>
+      </div>
+    </section>
+
+    <section class="guide-card" aria-labelledby="guideDriverTitle">
+      <h2 id="guideDriverTitle">② 司機接單操作教學（51 秒）</h2>
+      <p class="guide-desc">司機申請、搶單、看招牌停車與導航，以及行程完成或放棄這單。可以直接轉傳給司機看。</p>
+      <video class="guide-video" controls playsinline preload="metadata" src="./videos/driver-guide.mp4"></video>
+      <div class="guide-btns">
+        <a class="btn btn-sky" href="./videos/driver-guide.mp4" download="叫車系統教學_司機操作版.mp4">⬇️ 下載司機版影片</a>
+        <button type="button" class="btn btn-primary" id="btnCopyDriverVideo">📋 複製司機教學影片網址</button>
+      </div>
+      <p class="guide-tip">複製後直接貼到司機 LINE 群，司機點開就能看。</p>
+    </section>
+
+    <section class="guide-cta">
+      <a class="btn btn-primary btn-lg guide-cta-btn" href="./">免費開通我的車隊</a>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div>LINE 車隊專屬即時派單系統｜宇智速 AI 工作室</div></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var URL_DRIVER_VIDEO = "https://yzsueuudpwos-lab.github.io/ride-demo/videos/driver-guide.mp4";
+      var toastEl = document.getElementById("toast");
+      var timer = null;
+      function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(timer);
+        timer = setTimeout(function () { toastEl.classList.remove("show"); }, 2400);
+      }
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+      }
+      document.getElementById("btnCopyDriverVideo").addEventListener("click", function () {
+        var done = function () { toast("✅ 已複製司機教學影片網址，可貼到司機 LINE 群"); };
+        var fail = function () { if (fallbackCopy(URL_DRIVER_VIDEO)) done(); else window.prompt("請長按複製這個網址：", URL_DRIVER_VIDEO); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(URL_DRIVER_VIDEO).then(done, fail);
+        } else {
+          fail();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

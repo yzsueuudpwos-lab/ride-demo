@@ -145,3 +145,20 @@ summary.board-group-title { cursor: pointer; }
   white-space: nowrap;
 }
 .map-tile-switch-btn:active { transform: scale(.96); }
+
+/* 2026-12-18 操作教學影片頁 guide.html */
+.guide-shell { gap: 18px; }
+.guide-hero { text-align: center; padding: 8px 4px 0; }
+.guide-hero h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.35; }
+.guide-hero p { margin: 0; color: var(--text-sub); font-size: 15px; line-height: 1.6; }
+.guide-card { padding: 16px; border-radius: var(--radius); background: var(--bg-elev); border: 1px solid var(--border); }
+.guide-card h2 { margin: 0 0 6px; font-size: 19px; }
+.guide-desc { margin: 0 0 12px; color: var(--text-sub); font-size: 14px; line-height: 1.6; }
+.guide-video { display: block; width: 100%; max-width: 360px; aspect-ratio: 9 / 16; margin: 0 auto; border-radius: 14px; background: #000; }
+.guide-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.guide-btns .btn { flex: 1 1 160px; min-height: 46px; justify-content: center; }
+.guide-tip { margin: 10px 0 0; color: var(--text-muted); font-size: 13px; text-align: center; }
+.guide-cta { display: flex; justify-content: center; padding: 4px 0 12px; }
+.guide-cta-btn { width: 100%; justify-content: center; }
+.guide-link-row { display: flex; justify-content: center; margin-top: -4px; }
+.guide-link-btn { width: 100%; min-height: 48px; justify-content: center; }
