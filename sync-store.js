@@ -76,6 +76,22 @@
     suspended:        { label: "已停權",       color: "rose" }
   };
 
+  const DISTRICTS = [
+    { name: "中正區", city: "台北市", lat: 25.0320, lng: 121.5183 }, { name: "大同區", city: "台北市", lat: 25.0633, lng: 121.5130 },
+    { name: "中山區", city: "台北市", lat: 25.0640, lng: 121.5330 }, { name: "松山區", city: "台北市", lat: 25.0550, lng: 121.5570 },
+    { name: "大安區", city: "台北市", lat: 25.0263, lng: 121.5434 }, { name: "萬華區", city: "台北市", lat: 25.0290, lng: 121.4990 },
+    { name: "信義區", city: "台北市", lat: 25.0305, lng: 121.5710 }, { name: "士林區", city: "台北市", lat: 25.0920, lng: 121.5240 },
+    { name: "北投區", city: "台北市", lat: 25.1320, lng: 121.5010 }, { name: "內湖區", city: "台北市", lat: 25.0690, lng: 121.5880 },
+    { name: "南港區", city: "台北市", lat: 25.0540, lng: 121.6070 }, { name: "文山區", city: "台北市", lat: 24.9890, lng: 121.5700 },
+    { name: "板橋區", city: "新北市", lat: 25.0110, lng: 121.4590 }, { name: "中和區", city: "新北市", lat: 24.9990, lng: 121.4990 },
+    { name: "永和區", city: "新北市", lat: 25.0080, lng: 121.5160 }, { name: "新莊區", city: "新北市", lat: 25.0360, lng: 121.4500 },
+    { name: "林森北路", city: "台北市", lat: 25.0530, lng: 121.5258 },
+    { name: "新興區", city: "高雄市", lat: 22.6310, lng: 120.3060 }, { name: "前金區", city: "高雄市", lat: 22.6270, lng: 120.2940 },
+    { name: "苓雅區", city: "高雄市", lat: 22.6230, lng: 120.3210 }, { name: "三民區", city: "高雄市", lat: 22.6480, lng: 120.3100 },
+    { name: "左營區", city: "高雄市", lat: 22.6790, lng: 120.2930 }, { name: "鼓山區", city: "高雄市", lat: 22.6520, lng: 120.2760 },
+    { name: "前鎮區", city: "高雄市", lat: 22.5970, lng: 120.3140 }, { name: "鳳山區", city: "高雄市", lat: 22.6260, lng: 120.3570 }
+  ];
+
   function matchLandmark(text, fallbackCity) {
     if (!text) return null;
     const clean = text.replace(/\s+/g, "");
@@ -83,6 +99,13 @@
       if (clean.includes(lm.name.replace(/\s+/g, ""))) return lm;
       for (const alias of lm.aliases) {
         if (clean.includes(alias.replace(/\s+/g, ""))) return lm;
+      }
+    }
+    for (const d of DISTRICTS) {
+      if (clean.includes(d.name)) {
+        let h2 = 0;
+        for (let i = 0; i < clean.length; i++) h2 = ((h2 << 5) - h2 + clean.charCodeAt(i)) | 0;
+        return { name: text, city: d.city, lat: d.lat + (((h2 % 100) / 100) - 0.5) * 0.008, lng: d.lng + ((((h2 >> 7) % 100) / 100) - 0.5) * 0.008, approx: true, district: d.name };
       }
     }
     const center = CITY_CENTERS[fallbackCity] || CITY_CENTERS["台北市"];
@@ -478,6 +501,18 @@
       return rec;
     }
 
+    /** 司機上線心跳：只更新 lastSeenAt / isOnline / dutyState（規則要求結果文件仍含 fleetId、status、name、plate） */
+    async function updateDriverPresence(fleetId, driverId, info) {
+      const patch = {
+        lastSeenAt: Date.now(),
+        isOnline: info && info.isOnline === false ? false : true,
+        dutyState: (info && info.dutyState) || "idle",
+        activeOrderId: (info && info.activeOrderId) || null
+      };
+      await driversCol(fleetId).doc(driverId).update(patch);
+      return patch;
+    }
+
     async function updateDriverStatus(fleetId, driverId, status) {
       await driversCol(fleetId).doc(driverId).update({
         status, updatedAt: Date.now()
@@ -497,6 +532,9 @@
         storefrontSign: (data.storefrontSign || "").trim() || (pLm && pLm.defaultSign) || "",
         pickupLat: typeof data.pickupLat === "number" ? data.pickupLat : pLm.lat,
         pickupLng: typeof data.pickupLng === "number" ? data.pickupLng : pLm.lng,
+        lat: typeof data.pickupLat === "number" ? data.pickupLat : pLm.lat,
+        lng: typeof data.pickupLng === "number" ? data.pickupLng : pLm.lng,
+        geoSource: data.geoSource || (typeof data.pickupLat === "number" ? "lookup" : "fallback"),
         dest: data.dest.trim(),
         destLat: typeof data.destLat === "number" ? data.destLat : dLm.lat,
         destLng: typeof data.destLng === "number" ? data.destLng : dLm.lng,
@@ -522,6 +560,7 @@
         patch.pickupLat = lat;
         patch.pickupLng = lng;
       }
+      if (typeof lat === "number" && typeof lng === "number") { patch.lat = lat; patch.lng = lng; }
       await ordersCol(fleetId).doc(orderId).update(patch);
       return patch;
     }
@@ -654,6 +693,7 @@
       getDemoDriver,
       registerDriver,
       updateDriverStatus,
+      updateDriverPresence,
       createOrder,
       patchOrderSign,
       claimOrder,

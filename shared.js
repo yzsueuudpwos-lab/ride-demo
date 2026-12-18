@@ -1,0 +1,221 @@
+/*
+ * v2.1 共用工具（shared.js）：三個獨立頁面 driver.html / fleet.html / admin.html 共用
+ *  - 共用 UI 小工具（toast、提示音、複製、時間）
+ *  - 車隊連結產生（固定正式網址）
+ *  - 司機上線判斷（lastSeenAt 60 秒內）
+ *  - Leaflet 未接單地圖
+ */
+(function (global) {
+  "use strict";
+
+  const SITE_BASE = "https://yzsueuudpwos-lab.github.io/ride-demo/";
+  const ONLINE_WINDOW_MS = 60000;
+  const HEARTBEAT_MS = 25000;
+  const ACTIVE_STATUSES = ["assigned", "arrived", "onboard"];
+
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function vibrate(pattern) {
+    try { if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(pattern); } catch (_) {}
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+  }
+
+  let soundOn = true;
+  function setSound(on) { soundOn = !!on; }
+  function playChime(type) {
+    if (!soundOn) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const freqs = type === "claim" ? [523.25, 659.25, 783.99]
+        : type === "cancel" ? [440, 349.23, 293.66]
+        : [880, 1174.66];
+      freqs.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, now + idx * 0.1);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.1 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.1);
+        osc.stop(now + idx * 0.1 + 0.22);
+      });
+    } catch (_) {}
+  }
+
+  function haversineKm(a, b) {
+    const R = 6371;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(s));
+  }
+
+  function formatTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  function waitMinutes(ts) {
+    if (!ts) return 0;
+    return Math.max(0, Math.round((Date.now() - ts) / 60000));
+  }
+
+  function agoText(ts) {
+    if (!ts) return "—";
+    const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 60) return s + " 秒前";
+    if (s < 3600) return Math.round(s / 60) + " 分鐘前";
+    if (s < 86400) return Math.round(s / 3600) + " 小時前";
+    return Math.round(s / 86400) + " 天前";
+  }
+
+  async function copyText(text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (__) {}
+      ta.remove();
+    }
+    showToast("已複製" + (label || "連結"));
+    vibrate([10, 40, 14]);
+  }
+
+  function driverUrl(fleetId) { return SITE_BASE + "driver.html?fleet=" + encodeURIComponent(fleetId); }
+  function fleetUrl(fleetId) { return SITE_BASE + "fleet.html?fleet=" + encodeURIComponent(fleetId); }
+  const ADMIN_URL = SITE_BASE + "admin.html";
+
+  function getFleetParam() {
+    const f = new URLSearchParams(window.location.search).get("fleet");
+    return f ? f.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "") : "";
+  }
+
+  function googleNavUrl(lat, lng, label) {
+    if (typeof lat === "number" && typeof lng === "number") {
+      return "https://www.google.com/maps/dir/?api=1&destination=" + lat.toFixed(6) + "," + lng.toFixed(6);
+    }
+    return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(label || "");
+  }
+  function streetViewUrl(lat, lng) {
+    return "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + lat.toFixed(6) + "," + lng.toFixed(6);
+  }
+
+  // ===== 司機記憶（同一支手機記住已核准身分） =====
+  function driverStorageKey(fleetId) { return "multifleet_driver_id_v2_" + fleetId; }
+  function loadStoredDriverId(fleetId) {
+    try { return localStorage.getItem(driverStorageKey(fleetId)) || null; } catch (_) { return null; }
+  }
+  function saveStoredDriverId(fleetId, driverId) {
+    try {
+      if (!driverId) localStorage.removeItem(driverStorageKey(fleetId));
+      else localStorage.setItem(driverStorageKey(fleetId), driverId);
+    } catch (_) {}
+  }
+
+  // ===== 上線判斷 =====
+  function isDriverOnline(d) {
+    if (!d || d.status !== "approved") return false;
+    if (d.isOnline === false) return false;
+    return typeof d.lastSeenAt === "number" && (Date.now() - d.lastSeenAt) < ONLINE_WINDOW_MS;
+  }
+  function isActiveStatus(s) { return ACTIVE_STATUSES.includes(s); }
+  function isUnclaimed(o) { return o && o.status === "pending"; }
+
+  function orderLatLng(o) {
+    const lat = typeof o.pickupLat === "number" ? o.pickupLat : (typeof o.lat === "number" ? o.lat : null);
+    const lng = typeof o.pickupLng === "number" ? o.pickupLng : (typeof o.lng === "number" ? o.lng : null);
+    return (lat == null || lng == null) ? null : [lat, lng];
+  }
+
+  // ===== Leaflet 未接單地圖 =====
+  function createUnclaimedMap(el, center, zoom) {
+    const map = L.map(el, { zoomControl: false, attributionControl: true }).setView(center, zoom || 13);
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      maxZoom: 19,
+      subdomains: "abcd",
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+    }).addTo(map);
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+    const layer = L.layerGroup().addTo(map);
+    let lastKey = "";
+    let userMoved = false;
+    map.on("dragstart zoomstart", () => { userMoved = false; });
+
+    function render(orders, opts) {
+      opts = opts || {};
+      const key = orders.map(o => [o.id, o.status, o.storefrontSign, o.fare, o.reassignedCount, Math.round(waitMinutes(o.createdAt))].join("|")).join(";") + "#" + (opts.showFleet ? "f" : "");
+      if (key === lastKey) return;
+      lastKey = key;
+      layer.clearLayers();
+      const pts = [];
+      orders.forEach(o => {
+        const ll = orderLatLng(o);
+        if (!ll) return;
+        pts.push(ll);
+        const sign = o.storefrontSign || o.pickup || "上車點";
+        const fleetTag = opts.showFleet && o.fleetName ? '<span class="pin-fleet">' + escapeHtml(o.fleetName) + '</span>' : "";
+        const icon = L.divIcon({
+          className: "custom-div-icon",
+          html: '<div class="pin-unclaimed" data-pin-order="' + escapeHtml(o.id) + '"><span class="pin-pulse"></span>🏪 ' + fleetTag + escapeHtml(sign.slice(0, 14)) + (o.fare ? ' <b>$' + escapeHtml(o.fare) + '</b>' : "") + '</div>',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+        const m = L.marker(ll, { icon, keyboard: false, zIndexOffset: 300 }).addTo(layer);
+        const popup = '<div class="unclaimed-popup" data-popup-order="' + escapeHtml(o.id) + '">' +
+          (opts.showFleet && o.fleetName ? '<div class="popup-fleet">🚕 ' + escapeHtml(o.fleetName) + '</div>' : "") +
+          '<div class="popup-sign"><span>🏪 看招牌停車</span><b>' + escapeHtml(sign) + '</b></div>' +
+          '<div class="popup-row">📍 ' + escapeHtml(o.pickup) + '</div>' +
+          '<div class="popup-row">🏁 ' + escapeHtml(o.dest) + '</div>' +
+          '<div class="popup-row">💰 ' + (o.fare ? "NT$ " + escapeHtml(o.fare) : "跳錶／面議") + ' ・ ⏱ 已等 ' + waitMinutes(o.createdAt) + ' 分鐘</div>' +
+          (o.reassignedCount > 0 ? '<div class="popup-row" style="color:#fda4af;">🔁 第 ' + o.reassignedCount + ' 次重派</div>' : "") +
+          (opts.allowCancel ? '<button type="button" class="btn btn-danger btn-sm popup-cancel" data-customer-cancel-order="' + escapeHtml(o.id) + '" data-fleet="' + escapeHtml(o.fleetId) + '">✖ 客人取消</button>' : "") +
+          '</div>';
+        m.bindPopup(popup, { closeButton: true, maxWidth: 280, className: "unclaimed-popup-wrap" });
+      });
+      if (pts.length && !userMoved) {
+        if (pts.length === 1) map.setView(pts[0], 15, { animate: true });
+        else map.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 15, animate: true });
+      } else if (!pts.length && opts.fallbackCenter) {
+        map.setView(opts.fallbackCenter, zoom || 13);
+      }
+    }
+
+    setTimeout(() => map.invalidateSize(), 80);
+    window.addEventListener("resize", () => map.invalidateSize());
+    return { map, render, invalidate: () => setTimeout(() => map.invalidateSize(), 60) };
+  }
+
+  global.RideShared = {
+    SITE_BASE, ONLINE_WINDOW_MS, HEARTBEAT_MS, ACTIVE_STATUSES, ADMIN_URL,
+    $, escapeHtml, vibrate, showToast, setSound, playChime, haversineKm, formatTime, waitMinutes, agoText,
+    copyText, driverUrl, fleetUrl, getFleetParam, googleNavUrl, streetViewUrl,
+    loadStoredDriverId, saveStoredDriverId, isDriverOnline, isActiveStatus, isUnclaimed, orderLatLng,
+    createUnclaimedMap
+  };
+})(window);

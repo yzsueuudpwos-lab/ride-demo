@@ -1,0 +1,58 @@
+/* v2.1 三個獨立頁面共用樣式（疊加在 style.css 之上） */
+.simple-navbar { justify-content: space-between; }
+.simple-navbar .nav-brand .brand-mark { font-size: 20px; }
+.notice-card { text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.notice-card h2 { margin: 0; font-size: 22px; }
+.block-title { font-size: 19px; margin: 22px 0 12px; }
+
+.online-panel { margin-bottom: 16px; }
+.map-panel { margin-bottom: 16px; }
+.online-summary { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.sum-chip { padding: 6px 12px; border-radius: 999px; background: var(--card-hover); border: 1px solid var(--border); font-size: 14px; font-weight: 700; }
+.sum-chip.idle { background: var(--emerald-bg); color: #6ee7b7; }
+.sum-chip.running { background: var(--amber-bg); color: var(--amber-bright); }
+.online-driver-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.online-driver { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--bg-elev); border: 1px solid var(--border); }
+.online-driver.idle { border-color: rgba(16, 185, 129, 0.45); }
+.online-driver.running { border-color: rgba(245, 158, 11, 0.5); }
+.online-driver b { font-size: 16px; display: block; }
+.online-driver small { color: var(--text-sub); font-size: 13px; }
+.duty-badge { white-space: nowrap; font-size: 13px; font-weight: 800; padding: 5px 10px; border-radius: 999px; }
+.duty-badge.idle { background: var(--emerald-bg); color: #6ee7b7; }
+.duty-badge.running { background: var(--amber-bg); color: var(--amber-bright); }
+.online-empty { margin-top: 6px; padding: 14px; border-radius: var(--radius-sm); border: 1px dashed var(--border); color: var(--text-sub); font-size: 14px; }
+.online-chip { font-size: 13px; font-weight: 800; color: #6ee7b7; background: var(--emerald-bg); padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+
+.unclaimed-map { height: 380px; width: 100%; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); background: #dfe6ee; }
+.unclaimed-map.tall { height: 440px; }
+.map-hint { margin: 10px 0 0; font-size: 13px; color: var(--text-sub); }
+.pin-unclaimed { position: relative; transform: translate(-50%, -100%); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; background: #fbbf24; color: #0b1120; font-weight: 800; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 2px solid #fff; box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.35), 0 6px 16px rgba(0,0,0,.35); }
+.pin-unclaimed::after { content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #fbbf24; }
+.pin-unclaimed b { color: #7c2d12; }
+.pin-fleet { background: #0b1120; color: #fde68a; border-radius: 999px; padding: 1px 6px; font-size: 11px; }
+.unclaimed-popup-wrap .leaflet-popup-content-wrapper { background: #111827; color: #f1f5f9; border: 1px solid rgba(245,158,11,.45); border-radius: 14px; }
+.unclaimed-popup-wrap .leaflet-popup-tip { background: #111827; }
+.unclaimed-popup { display: flex; flex-direction: column; gap: 6px; font-size: 14px; min-width: 210px; }
+.popup-fleet { font-weight: 800; color: #7dd3fc; }
+.popup-sign { background: #fde047; color: #111827; border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; }
+.popup-sign span { font-size: 12px; font-weight: 800; }
+.popup-sign b { font-size: 16px; }
+.popup-row { color: #e2e8f0; }
+.popup-cancel { margin-top: 4px; width: 100%; }
+
+.board-group { margin-top: 14px; }
+.board-group-title { margin: 0 0 10px; font-size: 15px; display: flex; gap: 8px; align-items: center; color: var(--text); cursor: default; }
+summary.board-group-title { cursor: pointer; }
+.board-group-title span { background: var(--card-hover); border-radius: 999px; padding: 1px 9px; font-size: 13px; }
+.amber-text { color: var(--amber-bright); }
+.fleet-stats.four { grid-template-columns: repeat(4, 1fr); }
+.admin-online-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.admin-online-group { padding: 12px; border-radius: var(--radius-sm); background: var(--bg-elev); border: 1px solid var(--border); }
+.admin-online-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.empty-state.small { padding: 10px; font-size: 13px; }
+.link-btns { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .unclaimed-map { height: 320px; }
+  .unclaimed-map.tall { height: 340px; }
+  .fleet-stats.four { grid-template-columns: repeat(2, 1fr); }
+}

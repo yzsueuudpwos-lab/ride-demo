@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23f59e0b'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='24' font-family='sans-serif' font-weight='bold' fill='%230b1120'%3E%E6%B4%BE%3C/text%3E%3C/svg%3E">
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="群主派單">
+  <title>車隊群主派單｜多車隊即時派單系統 v2.1</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-fleet">
+  <header class="navbar simple-navbar">
+    <div class="nav-brand">
+      <div class="brand-mark">📋</div>
+      <div class="brand-text">
+        <strong id="navFleetName">車隊群主派單</strong>
+        <small>群主專屬頁・只管理本車隊</small>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <span class="sync-pill"><span class="live-dot"></span><span id="syncModeLabel">連線中…</span></span>
+    </div>
+  </header>
+
+  <main id="fleetNoFleet" class="gate-shell" hidden>
+    <div class="gate-card notice-card">
+      <div style="font-size:40px;">🔗</div>
+      <h2>請使用車隊專屬連結開啟</h2>
+      <p style="margin:0; color:var(--text-sub); font-size:15px;">這個網址沒有指定車隊或車隊不存在。請使用總管給你的「車隊群主連結」開啟。</p>
+    </div>
+  </main>
+
+  <main id="fleetMain" class="page-shell" hidden>
+    <div class="fleet-banner">
+      <div class="fleet-banner-left">
+        <h2 id="dispatchFleetTitle">載入車隊中…</h2>
+        <span class="code-badge" id="dispatchFleetCode">--</span>
+        <span class="isolation-tag">🔒 本群資料獨立隔離</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" id="btnCopyDriverLink">🔗 複製司機專屬申請連結</button>
+      </div>
+    </div>
+
+    <div class="sub-tabs" role="tablist">
+      <button type="button" class="sub-tab active" id="subTabOrders" data-dtab="orders">📋 派單・地圖・看板</button>
+      <button type="button" class="sub-tab" id="subTabDrivers" data-dtab="drivers">
+        👥 司機名單與審核
+        <span class="red-badge" id="pendingDriverBadge" hidden>0</span>
+      </button>
+    </div>
+
+    <div id="dispatchPaneOrders">
+      <!-- 1. 目前上線司機 -->
+      <section class="panel online-panel" aria-label="目前上線司機">
+        <div class="panel-title" style="flex-wrap:wrap;">
+          <span>🚕 目前上線司機</span>
+          <span class="code-badge" id="onlineDriverCount">0 位上線</span>
+        </div>
+        <div class="online-summary" id="onlineSummary"></div>
+        <div class="online-driver-list" id="onlineDriverList"></div>
+        <div class="online-empty" id="onlineEmpty" hidden>
+          <p style="margin:0 0 10px;">目前還沒有司機上線。把司機專屬申請連結貼到司機 LINE 群組，司機核准後打開就會出現在這裡。</p>
+          <button type="button" class="btn btn-primary btn-sm" id="btnCopyDriverLink3">🔗 複製司機專屬申請連結</button>
+        </div>
+      </section>
+
+      <!-- 2. 未接單即時派單地圖 -->
+      <section class="panel map-panel" aria-label="未接單即時派單地圖">
+        <div class="panel-title" style="flex-wrap:wrap;">
+          <span>🗺️ 未接單即時派單地圖（還沒有被接單的）</span>
+          <span class="code-badge" id="unclaimedMapCount">0 筆未接單</span>
+        </div>
+        <div id="fleetUnclaimedMap" class="unclaimed-map"></div>
+        <p class="map-hint">黃色圖釘＝尚未被接單。司機一搶單圖釘立刻消失；司機放棄這單會自動回到地圖。點圖釘可看招牌、地址、車資與客人取消。</p>
+      </section>
+
+      <div id="reassignTopBanner" class="reassign-top-banner" hidden></div>
+
+      <div class="dispatch-layout">
+        <!-- 3. 快速派單 -->
+        <section class="panel">
+          <h3 class="panel-title"><span>快速派單給本群司機</span></h3>
+
+          <div class="line-parser-box">
+            <div class="line-parser-head">
+              <strong>💬 LINE 叫車訊息一鍵貼上解析</strong>
+              <button type="button" class="chip" id="btnFillSampleLine">帶入範例文字</button>
+            </div>
+            <textarea id="linePasteInput" placeholder="直接把客人在 LINE 群組打的叫車訊息貼進來，例如：&#10;忠孝復興3號出口 到 桃園機場二航 現金1200 陳先生 0912345678 兩件大行李"></textarea>
+            <div class="line-parser-actions">
+              <span class="parse-hint" id="parseHint">貼上後按「AI 拆欄位」自動填表並全自動查門口招牌</span>
+              <button type="button" class="btn btn-emerald btn-sm" id="btnParseLine">✨ AI 拆欄位</button>
+            </div>
+          </div>
+
+          <form id="dispatchForm" class="form-grid" novalidate>
+            <div class="field full">
+              <label for="fPickup">上車地點（客人地址）*</label>
+              <input id="fPickup" type="text" required placeholder="例如：台北市中山區林森北路107號（輸入停頓自動查招牌）">
+              <div class="chips-row" id="pickupChips"></div>
+            </div>
+
+            <div class="field full">
+              <label for="fSign">🏪 門口招牌／顯眼地標（系統全自動查詢，免手動填）</label>
+              <div class="sign-lookup-row">
+                <input id="fSign" type="text" placeholder="自動查門口店家招牌，例：SOGO 復興館 1F 門口">
+                <button type="button" class="btn btn-sky btn-sm" id="btnLookupSign" style="min-height:44px;">🔍 重查招牌</button>
+              </div>
+              <div class="sign-status" id="signStatus"></div>
+              <div class="chips-row" id="signCandidates"></div>
+            </div>
+
+            <div class="field full">
+              <label for="fDest">目的地 *</label>
+              <input id="fDest" type="text" required placeholder="例如：桃園機場 第二航廈">
+              <div class="chips-row" id="destChips"></div>
+            </div>
+
+            <div class="field">
+              <label for="fFare">預估車資（元）</label>
+              <input id="fFare" type="number" inputmode="numeric" min="0" placeholder="例如：1200">
+            </div>
+
+            <div class="field">
+              <label for="fVehicle">車種需求</label>
+              <select id="fVehicle">
+                <option value="一般四人座">一般四人座</option>
+                <option value="休旅／大車">休旅／大車</option>
+                <option value="尊榮多元車">尊榮多元車</option>
+                <option value="九人座商務">九人座商務</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="fName">乘客稱呼</label>
+              <input id="fName" type="text" placeholder="例如：陳先生">
+            </div>
+
+            <div class="field">
+              <label for="fPhone">乘客電話</label>
+              <input id="fPhone" type="tel" inputmode="tel" placeholder="例如：0912345678">
+            </div>
+
+            <div class="field full">
+              <label for="fNote">備註（行李／穿著／付款方式）</label>
+              <input id="fNote" type="text" placeholder="例如：兩件大行李、現金付款">
+            </div>
+
+            <div class="field full" style="margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-lg" id="btnSubmitOrder">🚀 派單給本群司機</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 4. 訂單即時看板 -->
+        <section class="panel">
+          <div class="panel-title">
+            <span>本群即時訂單看板</span>
+            <span class="code-badge" id="dispatchOrderCount">0 筆</span>
+          </div>
+
+          <div class="board-group">
+            <h4 class="board-group-title amber-text">🟡 尚未被接單（待搶中）<span id="boardPendingCount">0</span></h4>
+            <div class="order-list" id="boardPendingList"></div>
+          </div>
+          <div class="board-group">
+            <h4 class="board-group-title">🔵 進行中（司機已接單）<span id="boardActiveCount">0</span></h4>
+            <div class="order-list" id="boardActiveList"></div>
+          </div>
+          <details class="board-group">
+            <summary class="board-group-title">⚪ 已結案（完成／客人取消）<span id="boardClosedCount">0</span></summary>
+            <div class="order-list" id="boardClosedList" style="margin-top:10px;"></div>
+          </details>
+        </section>
+      </div>
+    </div>
+
+    <!-- 5. 司機名單與審核 -->
+    <div id="dispatchPaneDrivers" hidden>
+      <section class="panel">
+        <div class="panel-title" style="flex-wrap:wrap;">
+          <span>👥 本群司機名單與加入審核</span>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="code-badge" id="driverRosterCount">0 位司機</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btnCopyInviteLink2">🔗 複製司機專屬申請連結</button>
+          </div>
+        </div>
+        <p style="margin:0 0 16px; font-size:14px; color:var(--text-sub);">
+          把司機專屬申請連結貼到你的 LINE 司機群組，司機填寫暱稱、車牌與手機後四碼即可申請加入。未核准或已停權的司機完全看不到任何訂單。
+        </p>
+        <div class="driver-approval-grid" id="driverRosterList"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="siteFooter" hidden>
+    <div>多車隊即時叫車派單系統 v2.1｜宇智速 AI 工作室</div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="sync-store.js"></script>
+  <script src="shared.js"></script>
+  <script src="fleet.js"></script>
+</body>
+</html>

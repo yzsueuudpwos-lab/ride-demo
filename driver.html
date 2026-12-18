@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23f59e0b'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='24' font-family='sans-serif' font-weight='bold' fill='%230b1120'%3E%E6%B4%BE%3C/text%3E%3C/svg%3E">
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="司機接單">
+  <title>司機接單｜多車隊即時派單系統 v2.1</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-driver">
+  <header class="navbar simple-navbar">
+    <div class="nav-brand">
+      <div class="brand-mark">🚕</div>
+      <div class="brand-text">
+        <strong id="navFleetName">司機接單</strong>
+        <small>司機專屬頁・只顯示本車隊訂單</small>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <span class="sync-pill" id="syncPill"><span class="live-dot"></span><span id="syncModeLabel">連線中…</span></span>
+    </div>
+  </header>
+
+  <!-- 沒有車隊代碼或車隊不存在 -->
+  <main id="driverNoFleet" class="gate-shell" hidden>
+    <div class="gate-card notice-card">
+      <div style="font-size:40px;">🔗</div>
+      <h2>請使用車隊給你的司機專屬連結</h2>
+      <p style="margin:0; color:var(--text-sub); font-size:15px;">這個網址沒有指定車隊。請回到車隊 LINE 群組，點群主分享的「司機申請連結」開啟。</p>
+    </div>
+  </main>
+
+  <!-- 未註冊／待審核／已停權 門禁 -->
+  <main id="driverGateScreen" class="gate-shell" hidden>
+    <div class="gate-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <h2 id="gateFleetTitle">司機申請加入車隊</h2>
+        <span class="code-badge" id="gateFleetCode">--</span>
+      </div>
+
+      <div id="gateFormBox">
+        <p style="margin:0 0 14px; color:var(--text-sub); font-size:15px;">
+          司機申請加入車隊：請填寫您的資料送出申請，群主按「通過」後，這支手機會立刻自動解鎖進入接單畫面。之後每次開啟都會自動記住您。
+        </p>
+        <form id="driverRegisterForm" class="form-grid" novalidate>
+          <div class="field full">
+            <label for="regName">司機暱稱 *</label>
+            <input id="regName" type="text" required placeholder="例如：林小豪" autocomplete="nickname">
+          </div>
+          <div class="field">
+            <label for="regPlate">車牌號碼 *</label>
+            <input id="regPlate" type="text" required placeholder="例如：TDE-9988" autocapitalize="characters">
+          </div>
+          <div class="field">
+            <label for="regPhone4">手機後四碼 *</label>
+            <input id="regPhone4" type="tel" inputmode="numeric" maxlength="4" required placeholder="例如：5678">
+          </div>
+          <div class="field full" style="margin-top:4px;">
+            <button type="submit" class="btn btn-primary btn-lg" id="btnSubmitDriverReg">📝 送出加入申請</button>
+          </div>
+        </form>
+        <p style="margin:12px 0 0; font-size:13px; color:var(--text-muted);">換新手機的司機：填寫和之前一樣的車牌與手機後四碼，已核准的會直接進入接單畫面。</p>
+      </div>
+
+      <div id="gatePendingBox" class="gate-status-box waiting" hidden>
+        <div style="font-size:36px;">⏳</div>
+        <strong style="font-size:19px;">已送出申請，等待群主核准</strong>
+        <p style="margin:0; font-size:14px; color:var(--text-sub);">
+          群主按下「通過」後，這裡會<strong style="color:#6ee7b7;">自動解鎖</strong>進入接單畫面，不需重新整理！
+        </p>
+        <div class="code-badge" id="gatePendingInfo">--</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-reset-driver>不是我，重新填寫</button>
+      </div>
+
+      <div id="gateSuspendedBox" class="gate-status-box suspended" hidden>
+        <div style="font-size:36px;">🚫</div>
+        <strong style="font-size:19px;">接單權限已被停權</strong>
+        <p style="margin:0; font-size:14px; color:var(--text-sub);">
+          本群群主已暫停您的接單權限，目前無法檢視車隊訂單。如需恢復請直接聯繫群主。
+        </p>
+        <div class="code-badge" id="gateSuspendedInfo">--</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 已核准司機工作台 -->
+  <main id="driverWorkShell" class="driver-shell" hidden>
+    <div class="map-pane">
+      <div id="driverMap" aria-label="司機即時派單地圖"></div>
+      <div class="map-float-bar">
+        <div class="map-pill">
+          <span class="live-dot"></span>
+          <span id="driverFleetBadge">--</span>
+          <span style="color:var(--text-muted);">|</span>
+          <span id="driverMapStatusText">只顯示本群待搶單：<b id="driverPendingBadge" style="color:var(--amber-bright);">0</b> 筆</span>
+        </div>
+        <div style="display:flex; gap:6px; pointer-events:auto;">
+          <button type="button" class="map-pill" id="btnSoundToggle" style="cursor:pointer;">🔔 提示音開</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="driver-panel" aria-label="司機接單清單">
+      <div class="driver-profile-bar">
+        <div>
+          <strong id="driverProfileName">--</strong>
+          <small id="driverLocationLabel">--</small>
+        </div>
+        <span class="online-chip" id="driverOnlineChip">🟢 已上線</span>
+      </div>
+
+      <div id="activeTripSlot" hidden></div>
+
+      <div id="driverStandbySlot">
+        <div class="panel-title" style="margin-bottom:10px;">
+          <span>⚡ 本群待搶新單（依距離排序）</span>
+        </div>
+        <div class="order-list" id="driverOrderList"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal：放棄這單 -->
+  <div class="modal-backdrop" id="modalReleaseOrder" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="releaseModalTitle">
+      <div class="modal-head">
+        <h3 id="releaseModalTitle">⚠️ 確定放棄這筆訂單？</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalReleaseOrder">✕</button>
+      </div>
+      <p style="margin:0; font-size:14px; color:var(--text-sub);">
+        點選原因後，系統會立刻將此單重新派給本群其他司機，同時通知群主：
+      </p>
+      <div class="reason-grid">
+        <button type="button" class="btn btn-danger btn-lg" data-confirm-release="塞車太遠">🚗 塞車太遠・放棄重派</button>
+        <button type="button" class="btn btn-danger btn-lg" data-confirm-release="車況有事">🔧 車況／臨時有事・放棄重派</button>
+        <button type="button" class="btn btn-ghost btn-lg" data-confirm-release="其他原因">💬 其他原因・放棄重派</button>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modalReleaseOrder">繼續跑這單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal：客人已取消 -->
+  <div class="modal-backdrop" id="modalCustomerCancelled" hidden>
+    <div class="modal-box cancel-notice-box" role="dialog" aria-modal="true" aria-labelledby="cancelNoticeTitle">
+      <div class="modal-head">
+        <h3 id="cancelNoticeTitle" style="color:#fda4af;">⚠️ 客人已取消這筆訂單</h3>
+      </div>
+      <p id="cancelNoticeDetail" style="margin:0 0 16px; font-size:15px; color:var(--text);"></p>
+      <button type="button" class="btn btn-primary btn-lg" id="btnAckCustomerCancel">知道了，回到待接單畫面</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="map-adapter.js"></script>
+  <script src="sync-store.js"></script>
+  <script src="shared.js"></script>
+  <script src="driver.js"></script>
+</body>
+</html>
