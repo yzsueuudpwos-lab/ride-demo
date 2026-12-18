@@ -1,90 +1,344 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-TW">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-<meta name="theme-color" content="#fffaf0">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="司機端示範">
-<title>司機端示範｜附近叫車點</title>
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="車隊派單">
+  <title>多車隊即時叫車派單系統 v1.0</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23f59e0b'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='24' font-family='sans-serif' font-weight='bold' fill='%230b1120'%3E%E6%B4%BE%3C/text%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="app">
-  <div id="map" aria-label="地圖"></div>
-
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <span class="brand-title">司機端</span>
-      <span class="demo-tag">示範版</span>
+  <header class="navbar">
+    <div class="nav-brand">
+      <div class="brand-mark">派</div>
+      <div class="brand-text">
+        <strong>多車隊即時派單系統</strong>
+        <small>獨立車隊房間・防重複搶單</small>
+      </div>
     </div>
-    <div class="status-pill" id="statusPill"><span class="online-dot"></span>上線中・附近 <b id="nearbyCount">4</b> 位乘客</div>
-    <button class="reset-btn" id="resetTop" type="button" hidden>重設示範</button>
+
+    <nav class="role-tabs" aria-label="角色切換">
+      <button type="button" class="role-tab" data-role="admin" id="tabAdmin">🏢 總管後台</button>
+      <button type="button" class="role-tab" data-role="dispatch" id="tabDispatch">📋 群主派單</button>
+      <button type="button" class="role-tab" data-role="driver" id="tabDriver">🚕 司機接單</button>
+    </nav>
+
+    <div class="nav-actions">
+      <button type="button" class="sync-pill" id="btnSyncModal" title="檢視或設定雲端即時同步">
+        <span class="live-dot"></span>
+        <span id="syncModeLabel">即時同步中</span>
+      </button>
+      <button type="button" class="icon-btn" id="btnPwaHelp">📲 加到主畫面</button>
+    </div>
   </header>
+
+  <!-- ==================== 角色 1：平台總管後台 ==================== -->
+  <main id="viewAdmin" class="page-shell" hidden>
+    <div class="section-header">
+      <div>
+        <h1>平台總管後台（多車隊獨立包廂）</h1>
+        <p>每個私人 LINE 叫車群各自獨立一個車隊代碼，A 群司機絕對看不到 B 群的乘客訂單。</p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost btn-sm" id="btnResetDemo">↺ 重設示範資料</button>
+        <button type="button" class="btn btn-primary" id="btnOpenNewFleet">＋ 新增車隊房間</button>
+      </div>
+    </div>
+
+    <section class="kpi-grid" aria-label="全平台統計">
+      <div class="kpi-card"><span>已開設車隊數</span><strong id="kpiFleets">0</strong></div>
+      <div class="kpi-card sky"><span>今日全平台總單</span><strong id="kpiTotalOrders">0</strong></div>
+      <div class="kpi-card amber"><span>待搶單總數</span><strong id="kpiPendingOrders">0</strong></div>
+      <div class="kpi-card emerald"><span>進行中行程</span><strong id="kpiActiveOrders">0</strong></div>
+    </section>
+
+    <section class="fleet-grid" id="fleetGrid" aria-label="車隊清單"></section>
+  </main>
+
+  <!-- ==================== 角色 2：車隊群主派單頁 ==================== -->
+  <main id="viewDispatch" class="page-shell" hidden>
+    <div class="fleet-banner">
+      <div class="fleet-banner-left">
+        <h2 id="dispatchFleetTitle">載入車隊中…</h2>
+        <span class="code-badge" id="dispatchFleetCode">--</span>
+        <span class="isolation-tag">🔒 本群資料獨立隔離</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <label for="dispatchFleetSelect" style="font-size:13px; color:var(--text-sub);">切換示範車隊：</label>
+        <select id="dispatchFleetSelect" class="fleet-select"></select>
+        <button type="button" class="btn btn-sky btn-sm" id="btnCopyDriverLink">複製本群司機連結</button>
+      </div>
+    </div>
+
+    <div class="dispatch-layout">
+      <!-- 左欄：LINE 貼上解析＋快速派單 -->
+      <section class="panel">
+        <h3 class="panel-title">
+          <span>快速派單給本群司機</span>
+        </h3>
+
+        <div class="line-parser-box">
+          <div class="line-parser-head">
+            <strong>💬 LINE 叫車訊息一鍵貼上解析</strong>
+            <button type="button" class="chip" id="btnFillSampleLine">帶入範例文字</button>
+          </div>
+          <textarea id="linePasteInput" placeholder="直接把客人在 LINE 群組打的叫車訊息貼進來，例如：&#10;忠孝復興3號出口 到 桃園機場二航 現金1200 陳先生 0912345678 兩件大行李"></textarea>
+          <div class="line-parser-actions">
+            <span class="parse-hint" id="parseHint">貼上後按「AI 拆欄位」自動填好下方表單</span>
+            <button type="button" class="btn btn-emerald btn-sm" id="btnParseLine">✨ AI 拆欄位</button>
+          </div>
+        </div>
+
+        <form id="dispatchForm" class="form-grid" novalidate>
+          <div class="field full">
+            <label for="fPickup">上車地點 *</label>
+            <input id="fPickup" type="text" required placeholder="例如：忠孝復興站 3 號出口">
+            <div class="chips-row" id="pickupChips"></div>
+          </div>
+          <div class="field full">
+            <label for="fSign">🏪 門口招牌／顯眼地標（司機看招牌停車）</label>
+            <div class="sign-lookup-row">
+              <input id="fSign" type="text" placeholder="自動查門口店家招牌，例：SOGO 復興館 1F 門口、7-ELEVEN 忠孝門市">
+              <button type="button" class="btn btn-sky btn-sm" id="btnLookupSign" style="min-height:44px;">🔍 查門口招牌</button>
+            </div>
+            <div class="sign-status" id="signStatus"></div>
+            <div class="chips-row" id="signCandidates"></div>
+          </div>
+
+          <div class="field full">
+            <label for="fDest">目的地 *</label>
+            <input id="fDest" type="text" required placeholder="例如：桃園機場 第二航廈">
+            <div class="chips-row" id="destChips"></div>
+          </div>
+
+          <div class="field">
+            <label for="fFare">預估車資（元）</label>
+            <input id="fFare" type="number" inputmode="numeric" min="0" placeholder="例如：1200">
+          </div>
+
+          <div class="field">
+            <label for="fVehicle">車種需求</label>
+            <select id="fVehicle">
+              <option value="一般四人座">一般四人座</option>
+              <option value="休旅／大車">休旅／大車</option>
+              <option value="尊榮多元車">尊榮多元車</option>
+              <option value="九人座商務">九人座商務</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="fName">乘客稱呼</label>
+            <input id="fName" type="text" placeholder="例如：陳先生">
+          </div>
+
+          <div class="field">
+            <label for="fPhone">乘客電話</label>
+            <input id="fPhone" type="tel" inputmode="tel" placeholder="例如：0912345678">
+          </div>
+
+          <div class="field full">
+            <label for="fNote">備註（行李／穿著／付款方式）</label>
+            <input id="fNote" type="text" placeholder="例如：兩件大行李、現金付款">
+          </div>
+
+          <div class="field full" style="margin-top:4px;">
+            <button type="submit" class="btn btn-primary btn-lg" id="btnSubmitOrder">
+              🚀 派單給本群司機
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 右欄：本車隊即時訂單看板 -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>本群即時訂單看板</span>
+          <span class="code-badge" id="dispatchOrderCount">0 筆</span>
+        </div>
+
+        <div class="filter-tabs" id="dispatchFilterTabs">
+          <button type="button" class="filter-tab active" data-filter="all">全部</button>
+          <button type="button" class="filter-tab" data-filter="pending">待搶單</button>
+          <button type="button" class="filter-tab" data-filter="assigned">已接單</button>
+          <button type="button" class="filter-tab" data-filter="onboard">載客中</button>
+          <button type="button" class="filter-tab" data-filter="completed">已完成</button>
+        </div>
+
+        <div class="order-list" id="dispatchOrderList"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== 角色 3：司機地圖接單頁 ==================== -->
+  <main id="viewDriver" class="driver-shell" hidden>
+    <div class="map-pane">
+      <div id="driverMap" aria-label="司機即時派單地圖"></div>
+      <div class="map-float-bar">
+        <div class="map-pill">
+          <span class="live-dot"></span>
+          <span id="driverFleetBadge">炮哥台北車隊</span>
+          <span style="color:var(--text-muted);">|</span>
+          <span>只顯示本群待搶單：<b id="driverPendingBadge" style="color:var(--amber-bright);">0</b> 筆</span>
+        </div>
+        <div style="display:flex; gap:6px; pointer-events:auto;">
+          <select id="driverFleetSelect" class="fleet-select" style="min-height:36px; font-size:13px;" title="切換司機所屬車隊"></select>
+          <button type="button" class="map-pill" id="btnSoundToggle" style="cursor:pointer;">🔔 提示音開</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="driver-panel" aria-label="司機接單清單">
+      <div class="driver-profile-bar">
+        <div>
+          <strong id="driverProfileName">王大哥・TDA-8866</strong>
+          <small id="driverLocationLabel">目前位置：中山區・松江長春路口</small>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnEditDriver">變更司機／車隊</button>
+      </div>
+
+      <!-- 目前進行中行程 -->
+      <div id="activeTripSlot"></div>
+
+      <!-- 本群待搶新單 -->
+      <div>
+        <div class="panel-title" style="margin-bottom:10px;">
+          <span>⚡ 本群待搶新單（依距離排序）</span>
+        </div>
+        <div class="order-list" id="driverOrderList"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="site-footer" id="siteFooter">
+    <div>多車隊即時叫車派單系統 v1.0｜宇智速 AI 工作室</div>
+    <div class="footer-links">
+      <a href="https://line.me/R/ti/p/@551nbgfj" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">💬 LINE 客服</a>
+    </div>
+  </footer>
+
+  <!-- Modal：新增車隊 -->
+  <div class="modal-backdrop" id="modalNewFleet" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="newFleetTitle">
+      <div class="modal-head">
+        <h3 id="newFleetTitle">＋ 開設新車隊獨立房間</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalNewFleet">✕</button>
+      </div>
+      <form id="newFleetForm" class="form-grid" novalidate>
+        <div class="field full">
+          <label for="nfName">車隊名稱 *</label>
+          <input id="nfName" type="text" required placeholder="例如：小陳台中叫車群">
+        </div>
+        <div class="field">
+          <label for="nfCity">主要服務城市</label>
+          <select id="nfCity">
+            <option value="台北市">台北市</option>
+            <option value="新北市">新北市</option>
+            <option value="桃園市">桃園市</option>
+            <option value="台中市">台中市</option>
+            <option value="台南市">台南市</option>
+            <option value="高雄市">高雄市</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="nfCode">車隊代碼（留空自動產生）</label>
+          <input id="nfCode" type="text" placeholder="英文數字，例如 xiaochen">
+        </div>
+        <div class="field">
+          <label for="nfContact">群主／聯絡人</label>
+          <input id="nfContact" type="text" placeholder="例如：小陳">
+        </div>
+        <div class="field">
+          <label for="nfPhone">聯絡電話</label>
+          <input id="nfPhone" type="tel" inputmode="tel" placeholder="09xx-xxx-xxx">
+        </div>
+        <div class="modal-foot full" style="grid-column:1/-1;">
+          <button type="button" class="btn btn-ghost" data-close-modal="modalNewFleet">取消</button>
+          <button type="submit" class="btn btn-primary">建立車隊並產生專屬連結</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal：司機設定 -->
+  <div class="modal-backdrop" id="modalDriverProfile" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="driverModalTitle">
+      <div class="modal-head">
+        <h3 id="driverModalTitle">🚕 司機身份與車隊代碼</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalDriverProfile">✕</button>
+      </div>
+      <form id="driverProfileForm" class="form-grid" novalidate>
+        <div class="field full">
+          <label for="dpFleetId">所屬車隊代碼 *</label>
+          <input id="dpFleetId" type="text" required placeholder="例如：paoge 或 azheng">
+        </div>
+        <div class="field">
+          <label for="dpName">司機暱稱 *</label>
+          <input id="dpName" type="text" required placeholder="例如：王大哥">
+        </div>
+        <div class="field">
+          <label for="dpPlate">車牌號碼 *</label>
+          <input id="dpPlate" type="text" required placeholder="例如：TDA-8866">
+        </div>
+        <div class="modal-foot full" style="grid-column:1/-1;">
+          <button type="button" class="btn btn-ghost" data-close-modal="modalDriverProfile">取消</button>
+          <button type="submit" class="btn btn-primary">儲存並進入該車隊</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal：雲端同步模式說明與 Firebase 接頭 -->
+  <div class="modal-backdrop" id="modalSync" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+      <div class="modal-head">
+        <h3 id="syncModalTitle">☁️ 即時同步模式設定</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalSync">✕</button>
+      </div>
+      <p style="margin:0 0 10px; font-size:14px; color:var(--text-sub);">
+        目前為 <strong style="color:#6ee7b7;">本機多分頁即時同步模式（IndexedDB + BroadcastChannel）</strong>：在同一台電腦或手機開兩個分頁（一頁群主派單、一頁司機接單），派單與搶單會毫秒級即時連動並具備原子防重複搶單鎖。
+      </p>
+      <p style="margin:0 0 10px; font-size:13px; color:var(--text-sub);">
+        若要升級「跨不同手機」的雲端即時同步，只要在下方貼入免費 Firebase 專案的 <code>firebaseConfig</code> JSON（系統已預留 Firestore <code>onSnapshot</code> 與 <code>runTransaction</code> 原子鎖單接頭）。
+      </p>
+      <div class="field">
+        <label for="fbConfigInput">Firebase Config JSON（選填）</label>
+        <textarea id="fbConfigInput" rows="4" placeholder='{"apiKey":"...","projectId":"..."}'></textarea>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modalSync">關閉</button>
+        <button type="button" class="btn btn-primary" id="btnSaveFbConfig">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal：加到主畫面教學 -->
+  <div class="modal-backdrop" id="modalPwa" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="pwaModalTitle">
+      <div class="modal-head">
+        <h3 id="pwaModalTitle">📲 把車隊派單加到手機主畫面</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalPwa">✕</button>
+      </div>
+      <ol style="margin:0; padding-left:20px; color:var(--text-sub); font-size:14px; display:flex; flex-direction:column; gap:8px;">
+        <li><strong style="color:var(--text);">iPhone（Safari）</strong>：點下方「分享」圖示 → 往下滑選「加入主畫面」→ 右上按「新增」。</li>
+        <li><strong style="color:var(--text);">Android（Chrome）</strong>：點右上角「⋮」→ 選「加到主畫面」或「安裝應用程式」。</li>
+        <li><strong style="color:var(--text);">LINE 內開啟</strong>：點右下角「用預設瀏覽器開啟」，再加入主畫面，司機開車單手點開最順！</li>
+      </ol>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" data-close-modal="modalPwa">知道了</button>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <section class="sheet" id="sheet" aria-label="附近乘客">
-    <div class="grabber" aria-hidden="true"></div>
-
-    <!-- 列表 -->
-    <div class="view" id="viewList">
-      <div class="sheet-head">
-        <h1>附近的叫車乘客</h1>
-        <p class="sub">最近的排第一・點地圖上的點或下面的乘客查看</p>
-      </div>
-      <ul class="rider-list" id="riderList"></ul>
-      <p class="note">示範資料：乘客、地址、車資都是假的。地圖用 OpenStreetMap，正式版會換成 Google 地圖。</p>
-    </div>
-
-    <!-- 乘客詳情 -->
-    <div class="view" id="viewDetail" hidden>
-      <button class="back-btn" id="backBtn" type="button">‹ 返回列表</button>
-      <div class="detail-head">
-        <div class="avatar" id="detailAvatar"></div>
-        <div>
-          <h2 id="detailName"></h2>
-          <p class="sub" id="detailMeta"></p>
-        </div>
-        <div class="fare-badge"><span>預估車資</span><b id="detailFare"></b></div>
-      </div>
-      <div class="trip">
-        <div class="trip-row"><span class="dot pickup"></span><div><small>上車地點</small><b id="detailPickup"></b></div></div>
-        <div class="trip-line"></div>
-        <div class="trip-row"><span class="dot dest"></span><div><small>目的地</small><b id="detailDest"></b></div></div>
-      </div>
-      <p class="trip-meta" id="detailTrip"></p>
-      <button class="cta" id="acceptBtn" type="button">接這單</button>
-      <p class="note">正式版裡，你接下這單後，其他司機畫面上的這個點會立刻消失，不會兩個人搶到同一單。</p>
-    </div>
-
-    <!-- 已接單 -->
-    <div class="view" id="viewAccepted" hidden>
-      <div class="accepted-banner"><span class="check">✓</span> 已接單・請前往上車地點</div>
-      <div class="detail-head">
-        <div class="avatar accepted" id="accAvatar"></div>
-        <div>
-          <h2 id="accName"></h2>
-          <p class="sub" id="accMeta"></p>
-        </div>
-      </div>
-      <div class="trip">
-        <div class="trip-row"><span class="dot pickup"></span><div><small>上車地點</small><b id="accPickup"></b></div></div>
-        <div class="trip-line"></div>
-        <div class="trip-row"><span class="dot dest"></span><div><small>目的地</small><b id="accDest"></b></div></div>
-      </div>
-      <div class="btn-row">
-        <a class="cta nav" id="navBtn" target="_blank" rel="noopener">用 Google 地圖導航</a>
-      </div>
-      <button class="secondary" id="resetBtn" type="button">重設示範</button>
-      <p class="note">正式版裡，你接下這單後，其他司機畫面上的這個點會立刻消失，不會兩個人搶到同一單。</p>
-    </div>
-  </section>
-</div>
-<script src="vendor/leaflet/leaflet.js"></script>
-<script src="map-adapter.js"></script>
-<script src="app.js"></script>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="map-adapter.js"></script>
+  <script src="sync-store.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
