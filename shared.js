@@ -153,14 +153,119 @@
     return (lat == null || lng == null) ? null : [lat, lng];
   }
 
+  // ===== 台灣優先、多重備援底圖（v2.2 地圖修正）=====
+  // 原本用 CARTO Voyager，現在 CARTO 圖磚會回傳「API KEY REQUIRED」浮水印的空白圖（HTTP 仍是 200，不會觸發 tileerror），
+  // 所以改成：1) 內政部國土測繪中心 臺灣通用電子地圖 2) OpenStreetMap 3) CARTO（最後備援）
+  const TILE_PROVIDERS = [
+    {
+      key: "nlsc", label: "台灣電子地圖",
+      // NLSC WMTS 的順序是 {z}/{y}/{x}（列在前、行在後），已實測台北車站圖磚正確
+      url: "https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}",
+      opts: { maxZoom: 19, maxNativeZoom: 19, attribution: '&copy; 內政部國土測繪中心' }
+    },
+    {
+      key: "osm", label: "OpenStreetMap",
+      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      opts: { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }
+    },
+    {
+      key: "carto", label: "簡潔版",
+      url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+      opts: { maxZoom: 19, subdomains: "abcd", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' }
+    }
+  ];
+  const TILE_STORE_KEY = "rideTileProvider";
+
+  function attachResilientTiles(map) {
+    let idx = 0;
+    try {
+      const saved = localStorage.getItem(TILE_STORE_KEY);
+      const i = TILE_PROVIDERS.findIndex(p => p.key === saved);
+      if (i >= 0) idx = i;
+    } catch (e) {}
+    let layer = null;
+    let errors = 0;
+    let loaded = 0;
+    const autoFailed = {};
+
+    const SwitchBtn = L.Control.extend({
+      options: { position: "topright" },
+      onAdd: function () {
+        const wrap = L.DomUtil.create("div", "leaflet-bar map-tile-switch");
+        const btn = L.DomUtil.create("button", "map-tile-switch-btn", wrap);
+        btn.type = "button";
+        btn.id = (map.getContainer().id || "map") + "TileSwitch";
+        btn.title = "切換底圖";
+        L.DomEvent.disableClickPropagation(wrap);
+        L.DomEvent.disableScrollPropagation(wrap);
+        L.DomEvent.on(btn, "click", function (e) {
+          L.DomEvent.preventDefault(e);
+          setProvider((idx + 1) % TILE_PROVIDERS.length, true);
+        });
+        this._btn = btn;
+        return wrap;
+      }
+    });
+    const ctl = new SwitchBtn();
+    ctl.addTo(map);
+
+    function updateLabel() {
+      if (ctl._btn) {
+        ctl._btn.textContent = "🗺️ " + TILE_PROVIDERS[idx].label + "・切換底圖";
+        ctl._btn.setAttribute("data-provider", TILE_PROVIDERS[idx].key);
+      }
+      map.getContainer().setAttribute("data-tile-provider", TILE_PROVIDERS[idx].key);
+    }
+
+    function setProvider(i, manual) {
+      idx = i;
+      errors = 0;
+      loaded = 0;
+      if (layer) { map.removeLayer(layer); layer = null; }
+      const p = TILE_PROVIDERS[idx];
+      layer = L.tileLayer(p.url, Object.assign({}, p.opts));
+      const myLayer = layer;
+      layer.on("tileerror", function () {
+        if (myLayer !== layer) return;
+        errors++;
+        if ((errors >= 3 && loaded === 0) || errors >= 6) autoSwitch();
+      });
+      layer.on("tileload", function () { if (myLayer === layer) loaded++; });
+      layer.addTo(map);
+      if (manual) { try { localStorage.setItem(TILE_STORE_KEY, p.key); } catch (e) {} }
+      updateLabel();
+    }
+
+    function autoSwitch() {
+      autoFailed[TILE_PROVIDERS[idx].key] = true;
+      for (let k = 1; k < TILE_PROVIDERS.length; k++) {
+        const j = (idx + k) % TILE_PROVIDERS.length;
+        if (!autoFailed[TILE_PROVIDERS[j].key]) { setProvider(j, false); return; }
+      }
+    }
+
+    setProvider(idx, false);
+    return { setProvider, current: () => TILE_PROVIDERS[idx].key };
+  }
+
+  function keepMapSized(map, el) {
+    const fix = () => { try { map.invalidateSize({ pan: false }); } catch (e) {} };
+    setTimeout(fix, 150);
+    setTimeout(fix, 600);
+    setTimeout(fix, 1500);
+    window.addEventListener("resize", fix);
+    window.addEventListener("orientationchange", () => setTimeout(fix, 300));
+    window.addEventListener("pageshow", fix);
+    if (typeof ResizeObserver !== "undefined") {
+      try { new ResizeObserver(fix).observe(el); } catch (e) {}
+    }
+    return fix;
+  }
+
   // ===== Leaflet 未接單地圖 =====
   function createUnclaimedMap(el, center, zoom) {
     const map = L.map(el, { zoomControl: false, attributionControl: true }).setView(center, zoom || 13);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      maxZoom: 19,
-      subdomains: "abcd",
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
-    }).addTo(map);
+    const tiles = attachResilientTiles(map);
     L.control.zoom({ position: "bottomright" }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     let lastKey = "";
@@ -206,9 +311,8 @@
       }
     }
 
-    setTimeout(() => map.invalidateSize(), 80);
-    window.addEventListener("resize", () => map.invalidateSize());
-    return { map, render, invalidate: () => setTimeout(() => map.invalidateSize(), 60) };
+    const fix = keepMapSized(map, el);
+    return { map, render, tiles, invalidate: () => setTimeout(fix, 60) };
   }
 
 
@@ -308,7 +412,7 @@
     $, escapeHtml, vibrate, showToast, setSound, playChime, haversineKm, formatTime, waitMinutes, agoText,
     copyText, driverUrl, fleetUrl, getFleetParam, googleNavUrl, streetViewUrl,
     loadStoredDriverId, saveStoredDriverId, isDriverOnline, isActiveStatus, isUnclaimed, orderLatLng,
-    createUnclaimedMap,
+    createUnclaimedMap, TILE_PROVIDERS,
     registerSelfServeFleet, setFleetStatus, saveSelfSignup, loadSelfSignup, clearSelfSignup, driverInviteMessage, formatDateTime
   };
 })(window);
