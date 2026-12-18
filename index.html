@@ -6,11 +6,12 @@
   <meta name="theme-color" content="#0b1120">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23f59e0b'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='24' font-family='sans-serif' font-weight='bold' fill='%230b1120'%3E%E6%B4%BE%3C/text%3E%3C/svg%3E">
   <meta name="robots" content="noindex">
-  <title>多車隊即時叫車派單系統｜宇智速</title>
+  <title>LINE 車隊專屬即時派單系統｜現在免費自助開通</title>
+  <meta name="description" content="免裝 App，手機點開即用。30 秒免費建立你的車隊，取得專屬群主派單連結與司機申請連結。">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="styles.css">
   <script>
-    // 舊連結相容：?role=driver / dispatch / admin 立即轉到 v2.1 獨立頁面
+    // 舊連結相容：?role=driver / dispatch / admin 立即轉到 v2.1 獨立頁面（100% 保留）
     (function () {
       var p = new URLSearchParams(window.location.search);
       var role = (p.get("role") || "").toLowerCase();
@@ -22,18 +23,125 @@
     })();
   </script>
 </head>
-<body class="page-landing">
-  <main class="gate-shell">
-    <div class="gate-card notice-card">
-      <div class="brand-mark" style="margin:0 auto;">派</div>
-      <h2>多車隊即時叫車派單系統</h2>
-      <p style="margin:0; color:var(--text-sub); font-size:15px; line-height:1.7;">
-        請使用您收到的專屬連結開啟：<br>
-        🚕 司機請用車隊群主分享的「司機申請連結」<br>
-        📋 車隊群主請用「車隊群主連結」
-      </p>
-      <p style="margin:0; font-size:13px; color:var(--text-muted);">宇智速 AI 工作室</p>
+<body class="page-landing page-signup">
+  <header class="navbar simple-navbar signup-navbar">
+    <div class="nav-brand">
+      <div class="brand-mark">派</div>
+      <div class="brand-text">
+        <strong>LINE 車隊派單系統</strong>
+        <small>宇智速 AI 工作室</small>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <a class="btn btn-primary btn-sm" href="#signupForm">免費開通</a>
+    </div>
+  </header>
+
+  <main class="signup-shell">
+    <!-- 已開通後的結果卡（重新整理也會保留） -->
+    <section class="signup-result" id="signupResult" hidden aria-live="polite">
+      <div class="result-badge">🎉</div>
+      <h2>車隊已開通！請馬上存好這兩個專屬連結</h2>
+      <p class="result-sub" id="resultFleetName"></p>
+
+      <div class="result-link-card owner">
+        <div class="result-link-head"><span class="result-num">1</span><b>📋 車隊群主派單頁</b></div>
+        <p class="result-desc">群主在這裡派單、審核司機、看上線司機與未接單地圖。</p>
+        <div class="link-url" id="resultFleetUrl"></div>
+        <div class="result-btns">
+          <button type="button" class="btn btn-sky" id="btnCopyFleetUrl">📋 一鍵複製</button>
+          <a class="btn btn-ghost" id="btnOpenFleetUrl" href="#" target="_blank" rel="noopener">🚀 直接開啟</a>
+        </div>
+        <p class="result-warn">🔒 這條連結只有群主／幹部用，請存到 LINE 記事本，或加到手機桌面。</p>
+      </div>
+
+      <div class="result-link-card driver">
+        <div class="result-link-head"><span class="result-num">2</span><b>🚕 司機申請與接單頁</b></div>
+        <p class="result-desc">把這條連結丟進司機 LINE 群，司機填資料申請，群主按通過就能接單。</p>
+        <div class="link-url" id="resultDriverUrl"></div>
+        <div class="result-btns">
+          <button type="button" class="btn btn-sky" id="btnCopyDriverUrl">📋 一鍵複製</button>
+          <button type="button" class="btn btn-primary" id="btnCopyDriverMsg">💬 複製給司機的 LINE 通知文案</button>
+        </div>
+        <pre class="result-msg" id="resultDriverMsg"></pre>
+      </div>
+
+      <button type="button" class="btn btn-ghost btn-sm" id="btnNewAnother">＋ 再開一個新車隊</button>
+    </section>
+
+    <!-- 介紹 + 申請表 -->
+    <div id="signupIntro">
+      <section class="signup-hero">
+        <span class="hero-pill">🟢 現在免費・不用綁卡</span>
+        <h1>LINE 車隊專屬即時派單系統<br><span class="hero-accent">現在免費自助開通</span></h1>
+        <p class="hero-sub">車隊群主自己填表，30 秒就拿到專屬的「群主派單連結」和「司機申請連結」，馬上開始用。</p>
+        <ul class="hero-points">
+          <li><span>📱</span><div><b>免裝 App 手機點開即用</b><small>LINE 裡點連結就能派單、搶單</small></div></li>
+          <li><span>🏪</span><div><b>地址自動查門口招牌＋未接單地圖</b><small>司機一眼看到「看招牌停車」，還沒被接的單在地圖上一目了然</small></div></li>
+          <li><span>✅</span><div><b>司機審核一次就上線＆彼此車隊完全隔離</b><small>群主通過一次，司機以後直接上線；別的車隊看不到你的單</small></div></li>
+        </ul>
+      </section>
+
+      <section class="signup-card" aria-labelledby="signupTitle">
+        <h2 id="signupTitle">⏱️ 30 秒免費建立我的車隊</h2>
+        <form id="signupForm" class="signup-form" novalidate>
+          <div class="field full">
+            <label for="suName">車隊名稱 *</label>
+            <input id="suName" name="name" type="text" maxlength="40" required placeholder="例：台中小王車隊" autocomplete="organization">
+          </div>
+          <div class="field full">
+            <label for="suRegion">所在地區</label>
+            <select id="suRegion" name="region">
+              <option value="台北市">台北市</option>
+              <option value="新北市">新北市</option>
+              <option value="桃園市">桃園市</option>
+              <option value="台中市">台中市</option>
+              <option value="台南市">台南市</option>
+              <option value="高雄市">高雄市</option>
+              <option value="基隆／新竹／其他">基隆／新竹／其他</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label for="suOwner">負責人／群主稱呼 *</label>
+            <input id="suOwner" name="ownerName" type="text" maxlength="30" required placeholder="例：小王" autocomplete="name">
+          </div>
+          <div class="field full">
+            <label for="suContact">聯絡電話或 LINE ID *</label>
+            <input id="suContact" name="contact" type="text" maxlength="60" required placeholder="例：0912-345-678 或 LINE ID">
+            <small class="field-note">🔒 僅供系統服務通知與日後協助，不公開</small>
+          </div>
+          <p class="signup-error" id="signupError" hidden></p>
+          <button type="submit" class="btn btn-primary btn-lg signup-submit" id="btnSignup">免費立即開通我的車隊</button>
+          <p class="signup-foot">開通即代表同意系統僅將資料用於派單服務。目前完全免費。</p>
+        </form>
+      </section>
+
+      <section class="signup-steps" aria-label="開通後怎麼用">
+        <h3>開通後只要 3 步</h3>
+        <ol>
+          <li>把「車隊群主派單頁」存起來，群主用它派單</li>
+          <li>把「司機申請與接單頁」貼到司機 LINE 群</li>
+          <li>司機申請後，群主按「通過」，司機就能開始搶單</li>
+        </ol>
+      </section>
+
+      <section class="signup-existing notice-card">
+        <p style="margin:0; color:var(--text-sub); font-size:14px; line-height:1.7;">
+          已經有車隊連結的司機或群主：<br>
+          🚕 司機請用車隊群主分享的「司機申請連結」<br>
+          📋 車隊群主請用「車隊群主連結」
+        </p>
+      </section>
     </div>
   </main>
+
+  <footer class="site-footer"><div>LINE 車隊專屬即時派單系統 v2.2｜宇智速 AI 工作室</div></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="sync-store.js"></script>
+  <script src="shared.js"></script>
+  <script src="signup.js"></script>
 </body>
 </html>

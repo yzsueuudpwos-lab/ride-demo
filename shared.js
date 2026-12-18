@@ -211,11 +211,104 @@
     return { map, render, invalidate: () => setTimeout(() => map.invalidateSize(), 60) };
   }
 
+
+  // ===== v2.2 車隊免費自助申請（index.html）與總管停用／恢復（admin.html）=====
+  const SELF_SIGNUP_KEY = "ride_self_signup_v22";
+  const REGION_CENTER_FALLBACK = { lat: 24.5, lng: 120.9, label: "台灣" };
+
+  function randomFleetSuffix(len) {
+    const chars = "abcdefghjkmnpqrstuvwxyz23456789"; // 去掉容易看錯的 i l o 0 1
+    let out = "";
+    const buf = new Uint32Array(len);
+    if (global.crypto && global.crypto.getRandomValues) global.crypto.getRandomValues(buf);
+    else for (let i = 0; i < len; i++) buf[i] = Math.floor(Math.random() * 1e9);
+    for (let i = 0; i < len; i++) out += chars[buf[i] % chars.length];
+    return out;
+  }
+
+  function getDb() {
+    const cfg = SyncStore.DEFAULT_FIREBASE_CONFIG;
+    const app = firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(cfg);
+    return firebase.firestore(app);
+  }
+
+  /** 自助開通：產生不重複的 flt_xxxxxx 代碼並寫入 fleets/{id}（欄位沿用既有 id/name/city/contact/phone/driverCenter/createdAt） */
+  async function registerSelfServeFleet({ name, region, ownerName, contact }) {
+    const db = getDb();
+    const cleanName = String(name || "").trim().slice(0, 80);
+    if (!cleanName) throw new Error("請輸入車隊名稱");
+    const city = String(region || "台北市").trim();
+    const centers = SyncStore.CITY_CENTERS || {};
+    let fleetId = "";
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = "flt_" + randomFleetSuffix(6);
+      const snap = await db.collection("fleets").doc(candidate).get();
+      if (!snap.exists) { fleetId = candidate; break; }
+    }
+    if (!fleetId) throw new Error("產生車隊代碼失敗，請再試一次");
+    const owner = String(ownerName || "").trim();
+    const fleet = {
+      id: fleetId,
+      name: cleanName,
+      city: city,
+      contact: owner || "車隊群主",
+      phone: String(contact || "").trim(),
+      driverCenter: centers[city] || REGION_CENTER_FALLBACK,
+      region: city,
+      ownerName: owner,
+      contactInfo: String(contact || "").trim(),
+      plan: "free",
+      status: "active",
+      selfRegistered: true,
+      createdAt: Date.now(),
+      createdAtServer: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    await db.collection("fleets").doc(fleetId).set(fleet);
+    return Object.assign({}, fleet, { createdAtServer: null });
+  }
+
+  /** 總管停用／恢復車隊 */
+  async function setFleetStatus(fleetId, status) {
+    if (status !== "active" && status !== "disabled") throw new Error("狀態不正確");
+    await getDb().collection("fleets").doc(fleetId).update({ status: status, statusUpdatedAt: Date.now() });
+  }
+
+  function saveSelfSignup(fleet) {
+    try {
+      localStorage.setItem(SELF_SIGNUP_KEY, JSON.stringify({
+        id: fleet.id, name: fleet.name, region: fleet.region || fleet.city, ownerName: fleet.ownerName || "", savedAt: Date.now()
+      }));
+    } catch (_) {}
+  }
+  function loadSelfSignup() {
+    try { const raw = localStorage.getItem(SELF_SIGNUP_KEY); return raw ? JSON.parse(raw) : null; } catch (_) { return null; }
+  }
+  function clearSelfSignup() {
+    try { localStorage.removeItem(SELF_SIGNUP_KEY); } catch (_) {}
+  }
+
+  function driverInviteMessage(fleetName, fleetId) {
+    return "【" + fleetName + "】開始使用新的即時派單系統囉！\n" +
+      "🚕 司機請點下面連結，填暱稱、車牌、手機後四碼申請：\n" +
+      driverUrl(fleetId) + "\n" +
+      "群主通過一次後，以後打開就直接上線接單，免裝 App。";
+  }
+
+  function formatDateTime(ts) {
+    if (!ts) return "—";
+    if (typeof ts === "object" && typeof ts.toMillis === "function") ts = ts.toMillis();
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return "—";
+    const p = n => String(n).padStart(2, "0");
+    return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
   global.RideShared = {
     SITE_BASE, ONLINE_WINDOW_MS, HEARTBEAT_MS, ACTIVE_STATUSES, ADMIN_URL,
     $, escapeHtml, vibrate, showToast, setSound, playChime, haversineKm, formatTime, waitMinutes, agoText,
     copyText, driverUrl, fleetUrl, getFleetParam, googleNavUrl, streetViewUrl,
     loadStoredDriverId, saveStoredDriverId, isDriverOnline, isActiveStatus, isUnclaimed, orderLatLng,
-    createUnclaimedMap
+    createUnclaimedMap,
+    registerSelfServeFleet, setFleetStatus, saveSelfSignup, loadSelfSignup, clearSelfSignup, driverInviteMessage, formatDateTime
   };
 })(window);

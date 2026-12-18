@@ -1,5 +1,5 @@
 /*
- * v2.1 總管專屬頁（admin.html）：全平台所有車隊總覽
+ * v2.2 總管專屬頁（admin.html）：全平台所有車隊總覽
  */
 (function () {
   "use strict";
@@ -93,17 +93,27 @@
       const approved = drivers.filter(d => d.status === "approved").length;
       const fUrl = S.fleetUrl(f.id);
       const dUrl = S.driverUrl(f.id);
-      return '<article class="fleet-card" data-fleet-card="' + esc(f.id) + '">' +
+      return '<article class="fleet-card' + (f.status === "disabled" ? " is-disabled" : "") + '" data-fleet-card="' + esc(f.id) + '">' +
         '<div class="fleet-card-head">' +
           '<div><h2 class="fleet-title">' + esc(f.name) + '</h2>' +
-          '<div class="fleet-meta">📍 ' + esc(f.city) + ' ・ 群主：' + esc(f.contact) + (f.phone ? "（" + esc(f.phone) + "）" : "") + '</div></div>' +
+          '<div class="fleet-meta">📍 ' + esc(f.region || f.city) + ' ・ 群主：' + esc(f.ownerName || f.contact) + '</div>' +
+          '<div class="fleet-badges"><span class="src-badge ' + (f.selfRegistered ? "self" : "builtin") + '">' + (f.selfRegistered ? "自助申請" : "內建") + '</span>' +
+          '<span class="plan-badge">' + (f.plan && f.plan !== "free" ? esc(f.plan) : "免費試用中") + '</span>' +
+          (f.status === "disabled" ? '<span class="src-badge disabled">⛔ 已停用</span>' : '') + '</div>' +
+          '</div>' +
           '<span class="code-badge">ID: ' + esc(f.id) + '</span>' +
         '</div>' +
+        '<dl class="fleet-info-grid">' +
+          '<div><dt>負責人</dt><dd>' + esc(f.ownerName || f.contact || "—") + '</dd></div>' +
+          '<div><dt>聯絡方式</dt><dd>' + esc(f.contactInfo || f.phone || "—") + '</dd></div>' +
+          '<div><dt>地區</dt><dd>' + esc(f.region || f.city || "—") + '</dd></div>' +
+          '<div><dt>開通時間</dt><dd>' + esc(S.formatDateTime(f.createdAt)) + '</dd></div>' +
+        '</dl>' +
         '<div class="fleet-stats four">' +
-          '<div class="fleet-stat-box"><small>上線司機</small><b style="color:#34d399;">' + online + '</b></div>' +
           '<div class="fleet-stat-box"><small>已核准司機</small><b>' + approved + '</b></div>' +
+          '<div class="fleet-stat-box"><small>上線司機</small><b style="color:#34d399;">' + online + '</b></div>' +
           '<div class="fleet-stat-box"><small>未接單</small><b style="color:var(--amber-bright);">' + fPending + '</b></div>' +
-          '<div class="fleet-stat-box"><small>進行中</small><b style="color:#7dd3fc;">' + fActive + '</b></div>' +
+          '<div class="fleet-stat-box"><small>累積訂單</small><b style="color:#7dd3fc;">' + fo.length + '</b></div>' +
         '</div>' +
         '<div class="link-box">' +
           '<div class="link-box-top"><span>📋 車隊群主連結</span>' +
@@ -120,6 +130,12 @@
               '<button type="button" class="btn btn-primary btn-sm" data-copy-url="' + esc(dUrl) + '" data-copy-label="司機申請連結">複製司機申請連結</button>' +
             '</div></div>' +
           '<div class="link-url">' + esc(dUrl) + '</div>' +
+        '</div>' +
+        '<div class="fleet-status-row">' +
+          '<span class="fleet-status-label">' + (f.status === "disabled" ? "目前狀態：⛔ 已停用" : "目前狀態：🟢 啟用中") + '（未接單 ' + fPending + '・進行中 ' + fActive + '）</span>' +
+          (f.status === "disabled"
+            ? '<button type="button" class="btn btn-primary btn-sm" data-fleet-status="active" data-fleet-id="' + esc(f.id) + '">恢復啟用</button>'
+            : '<button type="button" class="btn btn-danger btn-sm" data-fleet-status="disabled" data-fleet-id="' + esc(f.id) + '">停用車隊</button>') +
         '</div>' +
       '</article>';
     }).join("");
@@ -192,6 +208,23 @@
     $("fleetGrid").addEventListener("click", (e) => {
       const copyBtn = e.target.closest("[data-copy-url]");
       if (copyBtn) S.copyText(copyBtn.dataset.copyUrl, copyBtn.dataset.copyLabel);
+    });
+    $("fleetGrid").addEventListener("click", async (e) => {
+      const stBtn = e.target.closest("[data-fleet-status]");
+      if (!stBtn) return;
+      const fid = stBtn.dataset.fleetId;
+      const next = stBtn.dataset.fleetStatus;
+      const f = state.fleets.find(x => x.id === fid);
+      const label = f ? f.name : fid;
+      if (next === "disabled" && !window.confirm("確定要停用「" + label + "」嗎？（之後可按「恢復啟用」）")) return;
+      stBtn.disabled = true;
+      try {
+        await S.setFleetStatus(fid, next);
+        S.showToast(next === "disabled" ? "⛔ 已停用「" + label + "」" : "✅ 已恢復啟用「" + label + "」");
+      } catch (err) {
+        S.showToast("⚠️ 更新失敗：" + err.message);
+        stBtn.disabled = false;
+      }
     });
   }
 
