@@ -39,24 +39,47 @@
   </nav>
 
   <main id="driverLiveShell" class="dl-shell" hidden aria-label="即時活單">
-    <div class="dl-head"><h2>即時活單</h2></div>
-    <p class="dl-sub" id="dlSub">LINE 大群還在喊、還沒人接的單 · 每 5 秒自動更新</p>
-    <section class="dl-stats" aria-label="統計">
-      <div class="dl-stat live"><div class="v" id="dlLiveN">–</div><div class="k">喊單中</div></div>
-      <div class="dl-stat"><div class="v" id="dlGoneN">–</div><div class="k">已消失</div></div>
-    </section>
-    <div class="dl-chips" id="dlChips"></div>
-    <div class="dl-toggle">
-      <span id="dlFilterInfo"></span>
-      <label class="dl-switch"><span>顯示已消失</span><input type="checkbox" id="dlShowGone" checked><span class="tr"></span></label>
+    <div class="dl-topbar">
+      <div class="dl-summary" aria-label="統計">
+        <span class="dl-live-pill"><span class="dl-dot" aria-hidden="true"></span>喊單中 <b id="dlLiveN">–</b> 筆</span>
+        <span class="dl-gone-pill">已消失 <b id="dlGoneN">–</b> 筆</span>
+      </div>
+      <div class="dl-viewseg" id="dlViewSeg" data-view="map" role="tablist" aria-label="檢視模式">
+        <div class="dl-viewseg-thumb" aria-hidden="true"></div>
+        <button type="button" role="tab" data-view="map" class="on" aria-selected="true">🗺️ 地圖</button>
+        <button type="button" role="tab" data-view="list" aria-selected="false">📋 清單</button>
+      </div>
     </div>
+    <p class="dl-sub" id="dlSub" hidden>LINE 大群還在喊、還沒人接的單 · 每 5 秒自動更新</p>
+    <div class="dl-chips" id="dlChips"></div>
     <div class="dl-err" id="dlError" hidden role="status">
       <strong>暫時連不上即時活單</strong>
       <p>可能是網路不穩或伺服器正在更新，稍後會自動重試。車隊派單不受影響。</p>
       <button type="button" id="dlRetry">重新整理</button>
     </div>
-    <div id="dlList"></div>
-    <p class="dl-note"><span>看到想接的單，按「複製並開 LINE」</span><span>→ 到 LINE 群組貼上送出。</span><br><span>車隊下一輪沒再刷的單會自動移到「已消失」。</span></p>
+
+    <!-- 上半部：即時活單地圖 -->
+    <section id="dlMapPane" class="dl-map-pane" aria-label="即時活單地圖">
+      <div class="dl-map-wrap">
+        <div id="dlMap" aria-label="即時活單互動地圖"></div>
+        <div class="dl-map-btns">
+          <button type="button" class="dl-map-locbtn" id="dlLocBtn">📍 定位</button>
+          <button type="button" class="dl-map-fitbtn" id="dlMapFitBtn" title="顯示全部活單">◎ 全覽</button>
+        </div>
+      </div>
+      <div class="dl-unloc" id="dlUnlocBar" hidden></div>
+    </section>
+
+    <!-- 下半部：活單清單（可獨立捲動） -->
+    <section id="dlListPane" class="dl-list-pane" aria-label="即時活單清單">
+      <div class="dl-sortbar" id="dlSortBar"></div>
+      <div class="dl-toggle" id="dlListToggle">
+        <span id="dlFilterInfo"></span>
+        <label class="dl-switch"><span>顯示已消失</span><input type="checkbox" id="dlShowGone" checked><span class="tr"></span></label>
+      </div>
+      <div id="dlList"></div>
+      <p class="dl-note" id="dlNote"><span>看到想接的單，按「複製並開 LINE」</span><span>→ 到 LINE 群組貼上送出。</span><br><span>被接走的單會自動從地圖與清單移除。</span></p>
+    </section>
   </main>
 
   <!-- 沒有車隊代碼或車隊不存在 -->
