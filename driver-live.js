@@ -98,6 +98,8 @@
       refresh(true);
       startTimer();
       setTimeout(() => { if (st.view === "map") ensureMap(); sizeLayout(); }, 60);
+      // iPhone Safari：分頁剛顯示時容器尺寸可能還沒定，稍後再重算一次，避免地圖空白
+      [250, 700].forEach(ms => setTimeout(() => { if (st.tab === "live" && map) { sizeLayout(); map.invalidateSize(); } }, ms));
     } else {
       stopTimer();
       setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
@@ -654,12 +656,44 @@
     if (qs.get("noline") === "1") return;
     try { window.location.href = "line://"; } catch (_) {}
   }
+  // 接單文案：「@車隊名 時間 上車 → 下車 我接」，讓原 PO 車隊一眼看懂是在接哪張單
+  function cleanPlace(v) {
+    return String(v || "").replace(/^(?:上車?|下車?|上🚘|下🚘|起點|終點)?\s*[:：]\s*/, "").replace(/^[\/／\s]+/, "").trim();
+  }
+  function claimFleetName(o) {
+    const name = String(o.fleet_name || o.fleet || "").trim();
+    if (!name || /^車隊\s*[#＃]/.test(name)) return "";  // 匿名代碼不放
+    return "@" + name;
+  }
+  function claimTime(o) {
+    const booked = o.kind === "預約單" || !!o.time;
+    if (booked && o.time) return String(o.time).trim();
+    if (booked && o.time_word && o.time_word !== "現在") return String(o.time_word).trim();
+    return "即時";
+  }
+  function buildLineClaimText(order) {
+    const o = order || {};
+    const pick = cleanPlace(o.pickup), drop = cleanPlace(o.dropoff);
+    let route;
+    if (pick && drop) route = pick + " → " + drop;
+    else if (pick) route = pick;
+    else if (drop) route = "→ " + drop;
+    else route = String(o.claim_text || o.raw_text || "").replace(/\s+/g, " ").trim();
+    const parts = [claimFleetName(o), claimTime(o), route, "我接"].filter(Boolean);
+    return parts.join(" ");
+  }
+  function shortForToast(text, max) {
+    const chars = Array.from(text);
+    return chars.length > max ? chars.slice(0, max - 1).join("") + "…" : text;
+  }
   async function claim(btn) {
     const o = st.live && st.live.orders.find(x => x.key === btn.dataset.claim);
-    if (!o || !o.claim_text) return;
-    const ok = await copyText(o.claim_text);
-    if (ok) { toast("已複製「" + o.claim_text + "」，開啟 LINE 中…"); setTimeout(openLine, 180); }
-    else toast("複製失敗，請長按文字手動複製：" + o.claim_text);
+    if (!o) return;
+    const text = buildLineClaimText(o);
+    if (!text || text === "即時 我接") return;
+    const ok = await copyText(text);
+    if (ok) { toast("已複製「" + shortForToast(text, 30) + "」，開啟 LINE 中..."); setTimeout(openLine, 180); }
+    else toast("複製失敗，請長按文字手動複製：" + text);
   }
 
   document.addEventListener("click", (e) => {
@@ -697,9 +731,10 @@
   });
   $("dlShowGone").addEventListener("change", (e) => { st.showGone = e.target.checked; renderList(); });
   window.addEventListener("resize", () => { if (st.tab === "live") { sizeLayout(); if (map) map.invalidateSize(); } });
+  window.addEventListener("pageshow", () => { if (st.tab === "live" && map) setTimeout(() => map && map.invalidateSize(), 100); });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopTimer();
-    else if (st.tab === "live") { refresh(true); startTimer(); }
+    else if (st.tab === "live") { refresh(true); startTimer(); if (map) setTimeout(() => map && map.invalidateSize(), 100); }
   });
 
   // 啟動初始化
@@ -718,6 +753,7 @@
   if (initial !== "live") render(false);
 
   // 預覽測試用：讀取目前排序（不含司機座標）
+  window.__dlClaimText = buildLineClaimText;  // 測試用
   window.__dlSplitDebug = () => ({
     located: !!loc.pos, status: loc.status, sort: st.sort, selectedKey: st.selectedKey,
     cards: [...document.querySelectorAll("#dlList .dl-card[data-pick]")].map(c => ({
