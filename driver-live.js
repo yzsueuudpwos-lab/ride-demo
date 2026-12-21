@@ -652,9 +652,14 @@
     }
     return fallbackCopy(text);
   }
-  function openLine() {
+  // LINE 官方分享網址：開啟 LINE 並跳出選聊天室／群組畫面，帶入接單文字（line:// 在 iPhone 會顯示「無法連線」）
+  function buildLineShareUrl(text) {
+    return "https://line.me/R/share?text=" + encodeURIComponent(String(text || ""));
+  }
+  window.__dlLineShareUrl = buildLineShareUrl;
+  function openLine(text) {
     if (qs.get("noline") === "1") return;
-    try { window.location.href = "line://"; } catch (_) {}
+    try { window.location.href = buildLineShareUrl(text); } catch (_) {}
   }
   // 接單文案：「@車隊名 時間 上車 → 下車 我接」，讓原 PO 車隊一眼看懂是在接哪張單
   function cleanPlace(v) {
@@ -692,8 +697,9 @@
     const text = buildLineClaimText(o);
     if (!text || text === "即時 我接") return;
     const ok = await copyText(text);
-    if (ok) { toast("已複製「" + shortForToast(text, 30) + "」，開啟 LINE 中..."); setTimeout(openLine, 180); }
-    else toast("複製失敗，請長按文字手動複製：" + text);
+    if (ok) toast("已複製「" + shortForToast(text, 30) + "」，開啟 LINE 選群組中...");
+    else toast("開啟 LINE 選群組中...");
+    setTimeout(() => openLine(text), 180);
   }
 
   document.addEventListener("click", (e) => {
