@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="driver-live.css">
 </head>
 <body class="page-driver">
   <header class="navbar simple-navbar">
@@ -27,6 +28,36 @@
       <span class="sync-pill" id="syncPill"><span class="live-dot"></span><span id="syncModeLabel">連線中…</span></span>
     </div>
   </header>
+
+  <!-- 司機端分頁：車隊派單｜即時活單（即時活單免密碼、免邀請碼） -->
+  <nav class="dtabs" id="driverTabs" data-tab="fleet" aria-label="司機端分頁">
+    <div class="dtabs-seg" role="tablist">
+      <div class="dtabs-thumb" aria-hidden="true"></div>
+      <button type="button" role="tab" data-dtab="fleet" class="on" aria-selected="true">🚕 車隊派單</button>
+      <button type="button" role="tab" data-dtab="live" aria-selected="false">📡 即時活單<span class="dtab-n" id="dtabLiveN" hidden></span></button>
+    </div>
+  </nav>
+
+  <main id="driverLiveShell" class="dl-shell" hidden aria-label="即時活單">
+    <div class="dl-head"><h2>即時活單</h2></div>
+    <p class="dl-sub" id="dlSub">LINE 大群還在喊、還沒人接的單 · 每 5 秒自動更新</p>
+    <section class="dl-stats" aria-label="統計">
+      <div class="dl-stat live"><div class="v" id="dlLiveN">–</div><div class="k">喊單中</div></div>
+      <div class="dl-stat"><div class="v" id="dlGoneN">–</div><div class="k">已消失</div></div>
+    </section>
+    <div class="dl-chips" id="dlChips"></div>
+    <div class="dl-toggle">
+      <span id="dlFilterInfo"></span>
+      <label class="dl-switch"><span>顯示已消失</span><input type="checkbox" id="dlShowGone" checked><span class="tr"></span></label>
+    </div>
+    <div class="dl-err" id="dlError" hidden role="status">
+      <strong>暫時連不上即時活單</strong>
+      <p>可能是網路不穩或伺服器正在更新，稍後會自動重試。車隊派單不受影響。</p>
+      <button type="button" id="dlRetry">重新整理</button>
+    </div>
+    <div id="dlList"></div>
+    <p class="dl-note"><span>看到想接的單，按「複製並開 LINE」</span><span>→ 到 LINE 群組貼上送出。</span><br><span>車隊下一輪沒再刷的單會自動移到「已消失」。</span></p>
+  </main>
 
   <!-- 沒有車隊代碼或車隊不存在 -->
   <main id="driverNoFleet" class="gate-shell" hidden>
@@ -172,6 +203,7 @@
   <script src="sync-store.js"></script>
   <script src="shared.js"></script>
   <script src="driver.js"></script>
+  <script src="driver-live.js"></script>
   <script src="shared-wish.js" defer></script>
 </body>
 </html>

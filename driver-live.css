@@ -1,0 +1,93 @@
+/* 司機端「即時活單」分頁（預覽）— 沿用司機頁 style.css 的深色車隊配色、圓角與字體 */
+.dtabs{position:sticky;top:57px;z-index:640;padding:10px 12px 8px;background:rgba(11,17,32,.92);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.dtabs-seg{position:relative;display:flex;max-width:520px;margin:0 auto;padding:4px;border-radius:14px;
+  background:var(--bg-elev);border:1px solid var(--border)}
+.dtabs-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:11px;background:var(--card-hover);
+  border:1px solid rgba(148,163,184,.28);box-shadow:0 2px 8px rgba(2,6,23,.45);
+  transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.dtabs[data-tab="live"] .dtabs-thumb{transform:translateX(100%)}
+.dtabs-seg button{position:relative;flex:1;min-height:40px;border-radius:11px;font-size:15px;font-weight:800;color:var(--text-sub);
+  transition:color .2s ease, transform .16s var(--spring)}
+.dtabs-seg button.on{color:var(--text)}
+.dtabs-seg .dtab-n{display:inline-block;min-width:22px;margin-left:6px;padding:0 7px;border-radius:999px;font-size:12.5px;
+  font-weight:800;line-height:20px;background:var(--emerald-bg);color:#6ee7b7;font-variant-numeric:tabular-nums}
+body.dtab-live #driverNoFleet, body.dtab-live #driverGateScreen, body.dtab-live #driverWorkShell{display:none !important}
+
+.dl-shell{max-width:560px;margin:0 auto;padding:14px 14px 28px}
+.dl-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:2px 4px 0}
+.dl-head h2{margin:0;font-size:24px;font-weight:900;letter-spacing:-.01em}
+.dl-sub{margin:4px 4px 0;font-size:13px;color:var(--text-sub)}
+.dl-stats{display:flex;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin:12px 0 12px;padding:12px 6px}
+.dl-stat{flex:1;text-align:center;position:relative}
+.dl-stat+.dl-stat::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:1px;background:var(--border)}
+.dl-stat .v{font-size:26px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.dl-stat .k{margin-top:3px;font-size:13px;color:var(--text-sub);font-weight:600}
+.dl-stat.live .v{color:#6ee7b7}
+.dl-chips{display:flex;gap:8px;overflow-x:auto;margin:0 -14px 6px;padding:2px 14px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.dl-chips::-webkit-scrollbar{display:none}
+.dl-chip{flex:none;min-height:38px;padding:6px 15px;border-radius:999px;background:var(--card);border:1px solid var(--border);
+  color:var(--text);font-size:15px;font-weight:700}
+.dl-chip .n{margin-left:4px;font-weight:600;color:var(--text-sub);font-variant-numeric:tabular-nums}
+.dl-chip.on{background:#e2e8f0;border-color:#e2e8f0;color:#0b1120}
+.dl-chip.on .n{color:#334155}
+.dl-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 4px 10px;font-size:13.5px;color:var(--text-sub)}
+.dl-switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);font-weight:600;user-select:none}
+.dl-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.dl-switch .tr{width:46px;height:28px;border-radius:999px;background:#334155;position:relative;transition:background .2s}
+.dl-switch .tr::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.dl-switch input:checked + .tr{background:var(--emerald)}
+.dl-switch input:checked + .tr::after{transform:translateX(18px)}
+.dl-switch input:focus-visible + .tr{outline:2px solid var(--sky);outline-offset:2px}
+
+.dl-sec{display:flex;align-items:center;justify-content:space-between;margin:14px 4px 8px;font-size:14px;font-weight:800;color:var(--text-sub)}
+.dl-sec button{color:var(--sky);font-size:14px;font-weight:700;padding:4px}
+.dl-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px 6px;margin-bottom:12px;
+  box-shadow:0 6px 18px rgba(2,6,23,.28)}
+.dl-card.gone{background:var(--bg-elev);box-shadow:none}
+.dl-row1{display:flex;align-items:center;gap:8px;min-width:0}
+.dl-dot{width:9px;height:9px;border-radius:50%;background:var(--emerald);flex:none;box-shadow:0 0 0 3px var(--emerald-bg)}
+.gone .dl-dot{background:var(--text-muted);box-shadow:none}
+.dl-fleet{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-ago{margin-left:auto;flex:none;font-size:12.5px;color:var(--text-sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dl-rate{display:inline-block;margin-top:7px;font-size:12.5px;font-weight:700;color:#cbd5e1;background:rgba(148,163,184,.14);
+  border-radius:999px;padding:3px 9px}
+.dl-pick{font-size:21px;font-weight:800;line-height:1.35;margin:9px 0 0;word-break:break-word}
+.dl-drop{display:flex;align-items:flex-start;gap:8px;font-size:19px;font-weight:700;line-height:1.35;margin-top:3px;word-break:break-word}
+.dl-drop .arr{color:var(--text-muted);font-weight:500;flex:none}
+.dl-drop.nodrop{font-size:15px;font-weight:500;color:var(--text-muted);margin-top:5px}
+.gone .dl-fleet,.gone .dl-pick,.gone .dl-drop{color:#cbd5e1}
+.dl-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+.dl-t{font-size:13.5px;font-weight:700;border-radius:8px;padding:3px 9px;background:rgba(148,163,184,.14);color:#e2e8f0}
+.dl-t.book{background:var(--sky-bg);color:#7dd3fc}
+.dl-t.money{font-variant-numeric:tabular-nums}
+.dl-t.area{font-weight:600;color:var(--text-sub);background:transparent;border:1px solid var(--border)}
+.dl-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;border-top:1px solid var(--border)}
+.dl-status{font-size:13px;color:var(--text-sub);flex:1;min-width:0;padding:6px 6px 6px 0}
+.dl-acts{display:flex;align-items:center;gap:10px;flex:none}
+.dl-rawbtn{color:var(--sky);font-size:14px;font-weight:700;padding:10px 2px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.dl-rawbtn .cv{display:inline-block;transition:transform .25s ease;font-size:11px}
+.dl-rawbtn[aria-expanded="true"] .cv{transform:rotate(180deg)}
+.dl-claim{flex:none;white-space:nowrap;background:#e2e8f0;color:#0b1120;font-size:14.5px;font-weight:800;border-radius:999px;
+  padding:9px 15px;margin:6px 0;min-height:40px}
+.dl-claim:active{background:#cbd5e1}
+.dl-rawbox{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s cubic-bezier(.2,.8,.2,1)}
+.dl-rawbox.open{grid-template-rows:1fr}
+.dl-rawbox>div{overflow:hidden}
+.dl-rawh{font-size:12px;color:var(--text-muted);margin:4px 2px}
+.dl-rawtext{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.55;color:#cbd5e1;background:rgba(11,17,32,.6);
+  border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:2px 0 10px}
+.dl-empty{padding:22px 14px;text-align:center;border-radius:16px;border:1px dashed var(--border);color:var(--text-sub);font-size:14.5px}
+.dl-skel{height:168px;border-radius:var(--radius);margin-bottom:12px;background:linear-gradient(90deg,var(--card) 25%,var(--card-hover) 50%,var(--card) 75%);
+  background-size:200% 100%;animation:dl-shimmer 1.4s linear infinite}
+@keyframes dl-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+.dl-err{margin:6px 0 12px;padding:16px;border-radius:16px;background:var(--card);border:1px solid var(--border);text-align:center}
+.dl-err strong{display:block;font-size:16px;margin-bottom:4px}
+.dl-err p{margin:0 0 12px;font-size:13.5px;color:var(--text-sub)}
+.dl-err button{background:#e2e8f0;color:#0b1120;font-weight:800;border-radius:999px;padding:9px 18px;min-height:40px}
+.dl-note{margin:14px 4px 0;font-size:12.5px;color:var(--text-muted);text-align:center;line-height:1.6}
+.dl-note span{display:inline-block}
+/* 沿用司機頁 toast，但長文字改成好讀的圓角方塊、不擠成窄條 */
+.toast{width:max-content;max-width:min(340px, calc(100vw - 40px));border-radius:18px;line-height:1.45}
+@media (prefers-reduced-motion: reduce){.dl-skel{animation:none}}
