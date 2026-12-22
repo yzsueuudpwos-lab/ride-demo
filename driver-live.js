@@ -23,11 +23,13 @@
     selectedKey: null,
     open: new Set(),
     err: false,
+    errDismissed: false,
     loading: true,
     lastOk: null,
     sort: "near", // near | latest
   };
   let pending = false, timer = null;
+  let inFlight = false; // 同一時間只允許一個 refresh()，避免慢的失敗回呼把剛成功的畫面蓋回錯誤
 
   // 司機定位（只留在記憶體）
   const loc = { pos: null, watchId: null, status: "idle", denied: false }; // idle | waiting | ok | denied | unavailable
@@ -583,7 +585,7 @@
 
   function render(refitFilter) {
     const d = st.live;
-    $("dlError").hidden = !st.err;
+    updateErrBar();
     sizeLayout();
     if (!d) {
       renderList();
@@ -603,24 +605,40 @@
     renderList();
   }
 
+  function updateErrBar() {
+    const box = $("dlError");
+    const txt = $("dlErrTxt");
+    if (txt) txt.textContent = st.live ? "⚠️ 連線中斷，顯示上一筆資料" : "⚠️ 暫時連不上即時活單，自動重試中";
+    box.hidden = !(st.err && !st.errDismissed);
+  }
+  function markOk(d) {
+    st.live = d; st.err = false; st.errDismissed = false; st.loading = false;
+    st.lastOk = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+    $("dlError").hidden = true;
+  }
+
   async function refresh(force) {
     if (st.tab !== "live" && !force) return;
+    if (inFlight) return;
     if (!force && st.open.size > 0) { pending = true; return; }
+    inFlight = true;
     try {
       const ctl = new AbortController();
-      const to = setTimeout(() => ctl.abort(), 8000);
+      const to = setTimeout(() => ctl.abort(), 10000);
       const r = await fetch(API, { cache: "no-store", signal: ctl.signal });
       clearTimeout(to);
       if (!r.ok) throw new Error("HTTP " + r.status);
       const d = await r.json();
       if (!d || !Array.isArray(d.orders)) throw new Error("bad json");
-      st.live = d; st.err = false; st.loading = false;
-      st.lastOk = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+      markOk(d);
       pending = false;
       render(false);
+      sizeLayout();
     } catch (e) {
       st.err = true; st.loading = false;
       render(false);
+    } finally {
+      inFlight = false;
     }
   }
 
@@ -733,7 +751,8 @@
       return;
     }
     if (e.target.closest("#dlCollapseGone")) { st.goneCollapsed = !st.goneCollapsed; renderList(); return; }
-    if (e.target.closest("#dlRetry")) { st.loading = true; render(false); refresh(true); }
+    if (e.target.closest("#dlRetry")) { st.errDismissed = false; st.loading = true; render(false); refresh(true); return; }
+    if (e.target.closest("#dlErrClose")) { st.errDismissed = true; $("dlError").hidden = true; sizeLayout(); if (map) map.invalidateSize(); return; }
   });
   $("dlShowGone").addEventListener("change", (e) => { st.showGone = e.target.checked; renderList(); });
   window.addEventListener("resize", () => { if (st.tab === "live") { sizeLayout(); if (map) map.invalidateSize(); } });
@@ -750,7 +769,7 @@
   setView(st.view);
   fetch(API, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => {
     if (d && Array.isArray(d.orders) && !st.live) {
-      st.live = d; st.loading = false;
+      markOk(d);
       $("dtabLiveN").textContent = d.live_count; $("dtabLiveN").hidden = false;
       if (st.tab === "live") render(true);
     }

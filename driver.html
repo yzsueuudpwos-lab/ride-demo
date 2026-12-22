@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="driver-live.css?v=20261222b">
+  <link rel="stylesheet" href="driver-live.css?v=20261222c">
 </head>
 <body class="page-driver">
   <header class="navbar simple-navbar">
@@ -53,9 +53,9 @@
     <p class="dl-sub" id="dlSub" hidden>LINE 大群還在喊、還沒人接的單 · 每 5 秒自動更新</p>
     <div class="dl-chips" id="dlChips"></div>
     <div class="dl-err" id="dlError" hidden role="status">
-      <strong>暫時連不上即時活單</strong>
-      <p>可能是網路不穩或伺服器正在更新，稍後會自動重試。車隊派單不受影響。</p>
-      <button type="button" id="dlRetry">重新整理</button>
+      <span class="dl-err-txt" id="dlErrTxt">⚠️ 暫時連不上即時活單，自動重試中</span>
+      <button type="button" id="dlRetry">重試</button>
+      <button type="button" id="dlErrClose" aria-label="關閉提示">✕</button>
     </div>
 
     <!-- 上半部：即時活單地圖 -->
@@ -226,7 +226,7 @@
   <script src="sync-store.js"></script>
   <script src="shared.js"></script>
   <script src="driver.js"></script>
-  <script src="driver-live.js?v=20261222b"></script>
+  <script src="driver-live.js?v=20261222c"></script>
   <script src="shared-wish.js" defer></script>
 </body>
 </html>
