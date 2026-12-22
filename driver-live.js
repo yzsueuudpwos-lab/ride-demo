@@ -28,6 +28,10 @@
     lastOk: null,
     sort: "near", // near | latest
     slots: {}, // 司機在卡片上手動選的喊單時間（key → "5"|"10"|"15"|"準"）
+    flowOpen: new Set(), // 展開「接單回報捷徑」的卡
+    cardEdit: new Set(), // 展開駕駛名片編輯表單的卡
+    dropOpen: new Set(), // 展開「客下」公里／金額輸入列的卡
+    drop: {}, // 客下輸入（key → { km, fare }）
   };
   let pending = false, timer = null;
   let inFlight = false; // 同一時間只允許一個 refresh()，避免慢的失敗回呼把剛成功的畫面蓋回錯誤
@@ -399,7 +403,167 @@
         '<div class="dl-claimtop"><span class="dl-slots" role="group" aria-label="喊單時間">' + slots + '</span>' +
         '<span class="dl-why">' + esc(why) + '</span></div>' +
         '<button type="button" class="dl-claim dl-claim2" data-claim="' + esc(o.key) + '">複製「<b>' + esc(phrase) + '</b>」開 LINE</button>' +
+        flowHtml(o) +
       '</div>';
+  }
+
+  // ===== 接單回報捷徑（李家偉・鳳凰範本）=====
+  const CARD_LS = "rideDemoDriverCard_v1";
+  const CARD_FIELDS = [
+    ["title", "抬頭／車隊", "🕊️鳳凰。駕駛🕊️"],
+    ["no", "編號", "例：416"],
+    ["driver", "司機", "例：五🌟好評"],
+    ["model", "車型", "例：頭又大CC"],
+    ["plate", "車牌", "例：8073"],
+    ["color", "顏色", "例：白"],
+  ];
+  function loadCard() {
+    try { const v = JSON.parse(localStorage.getItem(CARD_LS) || "null"); return v && typeof v === "object" ? v : {}; } catch (_) { return {}; }
+  }
+  function saveCard(c) { try { localStorage.setItem(CARD_LS, JSON.stringify(c)); return true; } catch (_) { return false; } }
+  function cardFilled(c) { return ["no", "driver", "model", "plate", "color"].some(k => String(c[k] || "").trim()); }
+  function buildCardText(c) {
+    const title = String(c.title || "").trim() || "🕊️鳳凰。駕駛🕊️";
+    const line = "━━━━━━━━━━━";
+    return [title, line,
+      "編號：" + String(c.no || "").trim(),
+      "司機：" + String(c.driver || "").trim(),
+      "車型：" + String(c.model || "").trim(),
+      "車牌：" + String(c.plate || "").trim(),
+      "顏色：" + String(c.color || "").trim(),
+      line, "非常感謝您的搭乘"].join("\n");
+  }
+  function dropText(key) {
+    const d = st.drop[key] || {};
+    const km = String(d.km || "").trim(), fare = String(d.fare || "").trim();
+    return "客下 " + (km || "公里") + "/" + (fare || "金額");
+  }
+  function cardFormHtml(o, c) {
+    const k = esc(o.key);
+    return '<div class="dl-cardform" data-cardform="' + k + '">' +
+      CARD_FIELDS.map(([f, label, ph]) =>
+        '<label class="dl-cf' + (f === "title" ? " wide" : "") + '"><span>' + label + '</span>' +
+        '<input type="text" data-cf="' + f + '" value="' + esc(c[f] || "") + '" placeholder="' + esc(ph) + '" autocomplete="off" maxlength="30"></label>').join("") +
+      '<div class="dl-cfacts"><button type="button" class="dl-cfbtn" data-cardcancel="' + k + '">取消</button>' +
+      '<button type="button" class="dl-cfbtn primary" data-cardsave="' + k + '">儲存名片</button></div>' +
+      '<div class="dl-cfprev">' + esc(buildCardText(c)).replace(/\n/g, "<br>") + '</div>' +
+      '</div>';
+  }
+  function flowHtml(o) {
+    const k = esc(o.key);
+    const open = st.flowOpen.has(o.key);
+    let h = '<button type="button" class="dl-flowtog" data-flowtog="' + k + '" aria-expanded="' + open + '">接單回報捷徑 <span class="cv">' + (open ? "▴" : "▾") + '</span></button>';
+    if (!open) return '<div class="dl-flow">' + h + '</div>';
+    const rp = ClaimRules.reportPlaces(o);
+    const c = loadCard();
+    const editing = st.cardEdit.has(o.key);
+    const dOpen = st.dropOpen.has(o.key);
+    const d = st.drop[o.key] || {};
+    h += '<div class="dl-flowbody">' +
+      '<div class="dl-flowrow">' +
+        '<span class="dl-fbcard"><button type="button" class="dl-fb" data-fcard="' + k + '">名片</button>' +
+        '<button type="button" class="dl-fbgear" data-fcardedit="' + k + '" aria-label="編輯名片" title="編輯名片">' +
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span>' +
+        '<button type="button" class="dl-fb" data-fcopy="' + esc(rp.shortPlace + "到") + '">' + esc(rp.shortPlace + "到") + '</button>' +
+        '<button type="button" class="dl-fb" data-fcopy="' + esc(rp.roadFull + "跳等") + '">' + esc(rp.roadFull + "跳等") + '</button>' +
+        '<button type="button" class="dl-fb" data-fcopy="上">上</button>' +
+        '<button type="button" class="dl-fb' + (dOpen ? " on" : "") + '" data-fdrop="' + k + '" aria-expanded="' + dOpen + '">客下</button>' +
+      '</div>';
+    if (editing) h += cardFormHtml(o, c);
+    else if (!cardFilled(c)) h += '<div class="dl-flowhint2">尚未設定駕駛名片，點「名片」旁的齒輪先填一次，之後一鍵複製</div>';
+    if (dOpen) {
+      h += '<div class="dl-droprow">' +
+        '<input type="text" inputmode="decimal" class="dl-dropin" data-dropin="km" data-dropkey="' + k + '" value="' + esc(d.km || "") + '" placeholder="公里" aria-label="公里" maxlength="6">' +
+        '<span class="dl-dropslash">/</span>' +
+        '<input type="text" inputmode="numeric" class="dl-dropin" data-dropin="fare" data-dropkey="' + k + '" value="' + esc(d.fare || "") + '" placeholder="金額" aria-label="金額" maxlength="6">' +
+        '<button type="button" class="dl-dropcopy" data-dropcopy="' + k + '">複製「<b>' + esc(dropText(o.key)) + '</b>」</button>' +
+        '</div>';
+    }
+    h += '<div class="dl-flowhint">複製後進 LINE 群組先點 <b>@派單員</b> 再貼上</div>' +
+      '</div>';
+    return '<div class="dl-flow open">' + h + '</div>';
+  }
+  function rerenderKeepScroll(el) {
+    const pane = el && el.closest && el.closest("#dlListPane");
+    const top = pane ? pane.scrollTop : null;
+    const wy = window.scrollY;
+    renderList();
+    if (pane && top != null) pane.scrollTop = top;
+    window.scrollTo(0, wy);
+  }
+  function readCardForm(box) {
+    const c = {};
+    box.querySelectorAll("input[data-cf]").forEach(i => { c[i.dataset.cf] = i.value.trim(); });
+    return c;
+  }
+  async function flowClick(e) {
+    const t = e.target;
+    const tog = t.closest(".dl-flowtog");
+    if (tog) {
+      const k = tog.dataset.flowtog;
+      if (st.flowOpen.has(k)) { st.flowOpen.delete(k); st.cardEdit.delete(k); } else st.flowOpen.add(k);
+      rerenderKeepScroll(tog); return true;
+    }
+    const cp = t.closest("[data-fcopy]");
+    if (cp) {
+      const text = cp.dataset.fcopy;
+      const ok = await copyText(text);
+      toast(ok ? "已複製「" + text + "」，進 LINE 群組先點 @派單員 再貼上" : "複製失敗，請長按手動複製");
+      return true;
+    }
+    const ce = t.closest("[data-fcardedit]");
+    const fc = t.closest("[data-fcard]");
+    if (ce || fc) {
+      const k = (ce || fc).dataset[ce ? "fcardedit" : "fcard"];
+      const c = loadCard();
+      if (ce || !cardFilled(c)) {
+        if (ce && st.cardEdit.has(k)) st.cardEdit.delete(k); else st.cardEdit.add(k);
+        rerenderKeepScroll(ce || fc);
+      } else {
+        const text = buildCardText(c);
+        const ok = await copyText(text);
+        toast(ok ? "已複製駕駛名片，進 LINE 群組先點 @派單員 再貼上" : "複製失敗，請長按手動複製");
+      }
+      return true;
+    }
+    const cs = t.closest("[data-cardsave]");
+    if (cs) {
+      const box = cs.closest(".dl-cardform");
+      const c = readCardForm(box);
+      saveCard(c);
+      st.cardEdit.delete(cs.dataset.cardsave);
+      rerenderKeepScroll(cs);
+      if (cardFilled(c)) {
+        const ok = await copyText(buildCardText(c));
+        toast(ok ? "名片已儲存並複製，進 LINE 群組先點 @派單員 再貼上" : "名片已儲存");
+      } else toast("名片已儲存");
+      return true;
+    }
+    const cc = t.closest("[data-cardcancel]");
+    if (cc) { st.cardEdit.delete(cc.dataset.cardcancel); rerenderKeepScroll(cc); return true; }
+    const fd = t.closest("[data-fdrop]");
+    if (fd) {
+      const k = fd.dataset.fdrop;
+      if (st.dropOpen.has(k)) st.dropOpen.delete(k); else st.dropOpen.add(k);
+      rerenderKeepScroll(fd);
+      if (st.dropOpen.has(k)) {
+        const inp = document.querySelector('.dl-dropin[data-dropkey="' + cssEsc(k) + '"][data-dropin="km"]');
+        if (inp && !(st.drop[k] && st.drop[k].km)) inp.focus({ preventScroll: true });
+      }
+      return true;
+    }
+    const dc = t.closest("[data-dropcopy]");
+    if (dc) {
+      const k = dc.dataset.dropcopy;
+      const d = st.drop[k] || {};
+      if (!String(d.km || "").trim() || !String(d.fare || "").trim()) { toast("請先填公里和金額"); return true; }
+      const text = dropText(k);
+      const ok = await copyText(text);
+      toast(ok ? "已複製「" + text + "」，進 LINE 群組先點 @派單員 再貼上" : "複製失敗，請長按手動複製");
+      return true;
+    }
+    if (t.closest(".dl-flow")) return true; // 點展開區空白不觸發選卡
+    return false;
   }
 
   function getFilteredLive() {
@@ -765,7 +929,7 @@
   async function refresh(force) {
     if (st.tab !== "live" && !force) return;
     if (inFlight) return;
-    if (!force && st.open.size > 0) { pending = true; return; }
+    if (!force && (st.open.size > 0 || st.flowFocus)) { pending = true; return; }
     inFlight = true;
     try {
       const ctl = new AbortController();
@@ -865,7 +1029,35 @@
     setTimeout(() => openLine(text), 180);
   }
 
-  document.addEventListener("click", (e) => {
+  document.addEventListener("input", (e) => {
+    const di = e.target.closest && e.target.closest(".dl-dropin");
+    if (di) {
+      const k = di.dataset.dropkey;
+      st.drop[k] = st.drop[k] || {};
+      st.drop[k][di.dataset.dropin] = di.value.replace(/[^\d.]/g, "");
+      if (st.drop[k][di.dataset.dropin] !== di.value) di.value = st.drop[k][di.dataset.dropin];
+      const btn = di.closest(".dl-droprow").querySelector("[data-dropcopy] b");
+      if (btn) btn.textContent = dropText(k);
+      return;
+    }
+    const cf = e.target.closest && e.target.closest(".dl-cardform input[data-cf]");
+    if (cf) {
+      const box = cf.closest(".dl-cardform");
+      const prev = box.querySelector(".dl-cfprev");
+      if (prev) prev.innerHTML = esc(buildCardText(readCardForm(box))).replace(/\n/g, "<br>");
+    }
+  });
+  document.addEventListener("focusin", (e) => {
+    if (e.target.closest && e.target.closest(".dl-flow")) st.flowFocus = true;
+  });
+  document.addEventListener("focusout", (e) => {
+    if (e.target.closest && e.target.closest(".dl-flow")) {
+      st.flowFocus = false;
+      if (pending) setTimeout(() => { if (!st.flowFocus && pending) refresh(true); }, 300);
+    }
+  });
+  document.addEventListener("click", async (e) => {
+    if (e.target.closest && e.target.closest(".dl-flow")) { e.stopPropagation(); await flowClick(e); return; }
     const tb = e.target.closest("#driverTabs button[data-dtab]");
     if (tb) { setTab(tb.dataset.dtab, true); window.scrollTo({ top: 0 }); return; }
     const vb = e.target.closest("#dlViewSeg button[data-view]");
@@ -930,7 +1122,7 @@
   setTab(initial, false);
   if (initial !== "live") render(false);
 
-  // 預覽測試用：讀取目前排序（不含司機座標）
+  // 測試用：讀取目前排序（不含司機座標）
   window.__dlClaimText = buildLineClaimText;  // 測試用
   window.__dlCompliantPhrase = (key) => { const o = st.live && st.live.orders.find(x => x.key === key); return o ? compliantPhrase(o) : null; };
   window.__dlSplitDebug = () => ({

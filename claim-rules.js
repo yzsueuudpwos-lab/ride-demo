@@ -94,10 +94,13 @@
   }
 
   // 路名／地標關鍵字（兩個字以上；英文保留完整單字）
-  function roadKeyword(addr) {
+  function roadKeyword(addr, opts) {
+    const keepSuffix = !!(opts && opts.full);
     let raw = stripRoom(cleanAddr(addr));
+    raw = raw.replace(/^(?:台北市|臺北市|新北市|桃園市)?北市(?=[\u4e00-\u9fff])/, ""); // 「T 北市農安街8號」→ 農安街
     const d = findDistrict(raw);
     let rest = d ? raw.slice(d.end) : raw.replace(/^(台北市|臺北市|新北市|桃園市|基隆市|新竹市|新竹縣)/, "");
+    if (d && !/[区區]$/.test(raw.slice(d.end - 1, d.end)) && raw.charAt(d.end) === "市") rest = rest.slice(1); // 「板橋市大觀路」舊寫法 → 大觀路（「信義區市府路」不動）
     rest = rest.replace(/^(桃園|台北|臺北|新北)[区區]/, ""); // 桃園區：區名＝縣市名，禁喊，直接看後面路名
     rest = rest.replace(/^(桃園|台北|臺北|新北)(?=[\u4e00-\u9fff]{1,12}?(?:路|街|大道))/, ""); // 「桃園大興西路」→ 大興西
     rest = rest.replace(/^[\s,，、]+/, "");
@@ -120,6 +123,11 @@
       let name = road[1];
       const suffix = road[2];
       if (/^[A-Za-z0-9 .'-]+$/.test(name)) return name.trim(); // 英文路名保留完整
+      if (keepSuffix) {
+        // 李家偉範本：喊單保留「路／街／大道」字尾（大觀路、金華街、民生西路）
+        const withSfx = name + suffix;
+        if (name.length >= 1 && !BANNED.has(name) && !BANNED.has(withSfx)) return withSfx;
+      }
       if (name.length >= 3) return name;               // 林森北、南京東、忠孝東
       if (name.length === 2 && !BANNED.has(name)) return name; // 文心、中正
       // 單字路名（例：A路）→ 連同「路」
@@ -188,17 +196,20 @@
     const multi = districtCount >= 2;
     let place = "";
     let mode = "district";
-    if (d && !multi && !BANNED.has(d.name)) {
+    const roadFull0 = roadKeyword(addr, { full: true });
+    const roadIsRoad = !!(roadFull0 && /(?:路|街|大道)$/.test(roadFull0) && !isHotel(addr));
+    if (d && !multi && !BANNED.has(d.name) && !roadIsRoad) {
+      // 李家偉範本：有路名就喊路名（板橋市大觀路三段 → 大觀路）；沒路名的地標才喊行政區
       place = d.name;
     } else {
-      place = roadKeyword(addr);
+      place = roadKeyword(addr, { full: true });
       mode = "road";
       if (!place && d && !BANNED.has(d.name)) { place = d.name; mode = "district"; }
     }
     // 最後防線：禁喊字、房號
     place = stripRoom(place).replace(/\s+/g, "");
     if (!place || BANNED.has(place) || /\d+\s*(房|室)$/.test(place) || !usablePlace(place)) {
-      const alt = roadKeyword(addr);
+      const alt = roadKeyword(addr, { full: true });
       place = alt && !BANNED.has(alt) && usablePlace(alt) ? alt : (d && !BANNED.has(d.name) ? d.name : "上車點");
     }
     return { place, mode, district: d ? d.name : null, districtCount, multi, hotel };
@@ -226,7 +237,29 @@
     return { main: "上車點", district: null, road: "" };
   }
 
-  const api = { buildCompliantClaim, placeKeyword, signboardLabel, defaultSlot, etaSlot, isBooked, districtOf, findDistrict, roadKeyword, stripRoom, SLOTS };
+
+  // 接單後回報用的地名（李家偉範本）
+  //  shortPlace：「到」用，路名不含「路／街／大道」（大觀、農安）；地標保留全名（桃園機場）
+  //  roadFull：「跳等」用，帶「路／街／大道」的完整路名（大觀路、農安街）；地標同 shortPlace
+  function reportPlaces(order) {
+    const o = order || {};
+    const addr = cleanAddr(o.pickup || o.claim_text || "").replace(/^[^\u4e00-\u9fffA-Za-z0-9]+/, ""); // 去掉開頭表情符號（🧸…）
+    let raw = stripRoom(addr).replace(/^(?:台北市|臺北市|新北市|桃園市)?北市(?=[\u4e00-\u9fff])/, "");
+    const d = findDistrict(raw);
+    const short0 = roadKeyword(addr);
+    const full0 = roadKeyword(addr, { full: true });
+    const isRoad = !!(full0 && short0 && full0 !== short0 && /(?:路|街|大道)$/.test(full0));
+    if (isRoad && usablePlace(short0) && usablePlace(full0)) return { shortPlace: short0, roadFull: full0, isRoad: true };
+    // 地標：桃園機場 → 「桃園機場」（行政區剛好是縣市名被拿掉時補回）
+    let lm = short0 || "";
+    lm = lm.replace(/^(機場)[A-Za-z]?$/, "$1"); // 桃園機場T1 → 機場
+    if (d && /^(機場)/.test(lm)) lm = d.name + lm;
+    if (lm && !usablePlace(lm)) lm = "";
+    if (!lm) lm = (d && !BANNED.has(d.name)) ? d.name : "上車點";
+    return { shortPlace: lm, roadFull: lm, isRoad: false };
+  }
+
+  const api = { buildCompliantClaim, placeKeyword, signboardLabel, defaultSlot, etaSlot, isBooked, districtOf, findDistrict, roadKeyword, stripRoom, SLOTS, reportPlaces };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.ClaimRules = api;
 })(typeof window !== "undefined" ? window : globalThis);
