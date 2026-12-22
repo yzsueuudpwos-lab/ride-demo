@@ -1,5 +1,5 @@
 /*
- * 司機端「即時活單」分頁（上半部即時地圖＋下半部活單清單・預覽版）
+ * 司機端「即時活單」分頁（上半部即時地圖＋下半部活單清單）
  *  - 導覽「車隊派單｜即時活單」：免密碼、免邀請碼；不改 driver.js 的車隊／登入流程
  *  - 預設「🗺️ 地圖＋活單」分屏；可一鍵切純「📋 清單」
  *  - 司機定位只存在前端記憶體，用來算距離與由近到遠排序，絕不送到任何後端
@@ -27,6 +27,7 @@
     loading: true,
     lastOk: null,
     sort: "near", // near | latest
+    slots: {}, // 司機在卡片上手動選的喊單時間（key → "5"|"10"|"15"|"準"）
   };
   let pending = false, timer = null;
   let inFlight = false; // 同一時間只允許一個 refresh()，避免慢的失敗回呼把剛成功的畫面蓋回錯誤
@@ -299,8 +300,8 @@
         '<div class="dl-rawh">原文第 ' + esc(o.latest_raw_id) + ' 則 · ' + esc(last) + ' · 共出現 ' + esc((o.raw_ids || []).length) + ' 次</div>' +
         '<div class="dl-rawtext">' + rawHtml(o.raw_text) + '</div></div></div>';
     const acts = '<div class="dl-acts"><button type="button" class="dl-rawbtn" aria-expanded="' + open + '" data-raw="' + esc(o.key) + '">查看原文<span class="cv">▼</span></button>' +
-        (!gone && o.claim_text ? '<button type="button" class="dl-claim" data-claim="' + esc(o.key) + '">複製並開 LINE</button>' : "") +
         '</div>';
+    const claimBar = !gone ? claimBarHtml(o) : "";
 
     if (compact) {
       // 分屏下半部：簡潔卡
@@ -316,6 +317,7 @@
         fareBarHtml(o) +
         (extra.length ? '<div class="dl-tags">' + extra.join("") + '</div>' : "") +
         '<div class="dl-foot"><span class="dl-status">' + (gone ? "已消失" : esc(agoLabel(o.age_sec) + " · 刷" + o.seen_count + "次")) + '</span>' + acts + '</div>' +
+        claimBar +
         rawBox +
       '</article>';
     }
@@ -334,8 +336,44 @@
       fareBarHtml(o) +
       '<div class="dl-tags">' + tags.join("") + '</div>' +
       '<div class="dl-foot"><span class="dl-status">' + (gone ? "已消失" : "喊單中") + '</span>' + acts + '</div>' +
+      claimBar +
       rawBox +
     '</article>';
+  }
+
+  function allLiveOrders() {
+    if (!st.live) return [];
+    return st.live.orders.filter(o => o.status === "喊單中");
+  }
+  // 合規喊單短語（鳳凰＋普悠瑪規則）
+  function compliantPhrase(o) {
+    return ClaimRules.buildCompliantClaim(o, allLiveOrders(), driverDistKm(o), st.slots[o.key]);
+  }
+  function claimBarHtml(o) {
+    const all = allLiveOrders();
+    const dist = driverDistKm(o);
+    const info = ClaimRules.placeKeyword(o, all);
+    const booked = ClaimRules.isBooked(o);
+    const phrase = compliantPhrase(o);
+    const cur = phrase.slice(phrase.lastIndexOf(" ") + 1);
+    const auto = ClaimRules.defaultSlot(o, dist);
+    const slots = ClaimRules.SLOTS.map(v => {
+      const off = !booked && v === "準"; // 即時單沒有指定時間，不喊「準」
+      return '<button type="button" class="dl-slot' + (v === cur ? " on" : "") + '" data-slot="' + v + '" data-slotkey="' + esc(o.key) + '"' +
+        (off ? " disabled" : "") + ' aria-pressed="' + (v === cur) + '">' + v + '</button>';
+    }).join("");
+    let why;
+    if (info.multi && info.mode === "road") why = "同區 " + info.districtCount + " 筆・改喊路名";
+    else if (info.hotel) why = "旅館單・不喊房號";
+    else if (booked) why = "預約單・預設喊準";
+    else if (dist != null) why = "依距離估・5 的倍數";
+    else why = "未定位・以 10 為基準";
+    if (st.slots[o.key] && st.slots[o.key] !== auto) why = "已手動改成 " + cur;
+    return '<div class="dl-claimbar">' +
+        '<div class="dl-claimtop"><span class="dl-slots" role="group" aria-label="喊單時間">' + slots + '</span>' +
+        '<span class="dl-why">' + esc(why) + '</span></div>' +
+        '<button type="button" class="dl-claim dl-claim2" data-claim="' + esc(o.key) + '">複製「<b>' + esc(phrase) + '</b>」開 LINE</button>' +
+      '</div>';
   }
 
   function getFilteredLive() {
@@ -412,40 +450,118 @@
   function declutterPins() {
     if (!map || !markersLayer) return;
     const size = map.getSize();
+    const mapRect = map.getContainer().getBoundingClientRect();
     const items = [];
     markersLayer.eachLayer(m => {
       const el = m.getElement();
       const pin = el && el.querySelector(".dl-pin");
-      if (!pin || !m._dlBase) return;
+      if (!pin) return;
+      el.style.marginLeft = "0px"; el.style.marginTop = "0px";
       pin.style.marginLeft = "0px"; pin.style.marginTop = "0px";
+      pin.classList.remove("dot");
+      if (pin.classList.contains("sel")) el.style.zIndex = "9000";
       const r = pin.getBoundingClientRect();
-      items.push({ pin, w: r.width || 64, h: r.height || 26, base: map.latLngToLayerPoint(m._dlBase), dx: 0, dy: 0 });
+      items.push({ el, pin, sel: pin.classList.contains("sel"), w: r.width || 64, h: r.height || 26,
+        base: { x: r.left + r.width / 2 - mapRect.left, top: r.top - mapRect.top }, dx: 0, dy: 0 });
     });
-    const hits = (a, ax, ay, b, bx, by) => Math.abs(ax - bx) < (a.w + b.w) / 2 + 4 && Math.abs(ay - by) < (a.h + b.h) / 2 + 4;
+    const obs = [];
+    document.querySelectorAll(".dl-map-btns > button, .dl-me .core, .dl-drop-pin").forEach(b => {
+      const r = b.getBoundingClientRect();
+      if (r.width) obs.push({ l: r.left - mapRect.left - 3, t: r.top - mapRect.top - 3, r: r.right - mapRect.left + 3, b: r.bottom - mapRect.top + 5 });
+    });
+    const box = (it, dx, dy) => ({ l: it.base.x + dx - it.w / 2, r: it.base.x + dx + it.w / 2, t: it.base.top + dy, b: it.base.top + dy + it.h + 6 });
+    const overlap = (a, b) => a.l < b.r + 3 && a.r + 3 > b.l && a.t < b.b + 3 && a.b + 3 > b.t;
+    const inside = (q) => q.l >= 4 && q.r <= size.x - 4 && q.t >= 4 && q.b <= size.y - 2;
+    // 選中的招牌先放，保持原位
+    const order = items.slice().sort((a, b) => (b.sel ? 1 : 0) - (a.sel ? 1 : 0));
     const placed = [];
-    items.forEach((it, idx) => {
-      const free = (x, y) => !placed.some(q => hits(it, x, y, q, q.base.x + q.dx, q.base.y + q.dy));
+    order.forEach((it, idx) => {
+      const bad = (dx, dy) => { const q = box(it, dx, dy); return placed.some(p => overlap(q, p)) || obs.some(p => overlap(q, p)); };
       let dx = 0, dy = 0;
-      if (!free(it.base.x, it.base.y)) {
-        let found = false;
-        for (let k = 1; k < 400 && !found; k++) {
-          const rr = 5 * Math.sqrt(k);
-          for (let t = 0; t < 12 && !found; t++) {
-            const a = t * Math.PI / 6 + idx * 0.7;
-            const cx = it.base.x + rr * Math.cos(a), cy = it.base.y + rr * Math.sin(a);
-            if (cx - it.w / 2 < 4 || cx + it.w / 2 > size.x - 4 || cy - it.h / 2 < 4 || cy + it.h / 2 > size.y - 4) continue;
-            if (free(cx, cy)) { dx = cx - it.base.x; dy = cy - it.base.y; found = true; }
+      const crowded = bad(0, 0) || !inside(box(it, 0, 0));
+      let found = !crowded;
+      if (crowded) {
+        for (let k = 1; k < 3000 && !found; k++) {
+          const rr = 4 * Math.sqrt(k);
+          if (rr > 220) break;
+          for (let t = 0; t < 16 && !found; t++) {
+            const a = t * Math.PI / 8 + idx * 0.4;
+            const cx = rr * Math.cos(a), cy = rr * Math.sin(a);
+            if (!inside(box(it, cx, cy))) continue;
+            if (!bad(cx, cy)) { dx = cx; dy = cy; found = true; }
+          }
+        }
+      }
+      // 活單太多、附近找不到空位：縮成小圓點，不要讓文字疊在別的招牌上
+      if (!found && !it.sel) {
+        it.pin.classList.add("dot");
+        const r2 = it.pin.getBoundingClientRect();
+        it.w = r2.width || 14; it.h = r2.height || 14;
+        it.base = { x: r2.left + r2.width / 2 - mapRect.left, top: r2.top - mapRect.top };
+        if (!bad(0, 0) && inside(box(it, 0, 0))) found = true;
+        for (let k = 1; k < 1200 && !found; k++) {
+          const rr = 3 * Math.sqrt(k);
+          if (rr > 120) break;
+          for (let t = 0; t < 16 && !found; t++) {
+            const a = t * Math.PI / 8 + idx * 0.4;
+            const cx = rr * Math.cos(a), cy = rr * Math.sin(a);
+            if (!inside(box(it, cx, cy))) continue;
+            if (!bad(cx, cy)) { dx = cx; dy = cy; found = true; }
           }
         }
       }
       it.dx = dx; it.dy = dy;
-      placed.push(it);
+      placed.push(box(it, dx, dy));
+      it.el.style.marginLeft = dx.toFixed(1) + "px";
+      it.el.style.marginTop = dy.toFixed(1) + "px";
     });
-    items.forEach(it => {
-      const cx = Math.min(Math.max(it.base.x + it.dx, it.w / 2 + 4), size.x - it.w / 2 - 4);
-      const cy = Math.min(Math.max(it.base.y + it.dy, it.h / 2 + 4), size.y - it.h / 2 - 4);
-      it.pin.style.marginLeft = (cx - it.base.x).toFixed(1) + "px";
-      it.pin.style.marginTop = (cy - it.base.y).toFixed(1) + "px";
+    fixOverlapsByRects();
+  }
+
+  // 最後用實際畫面方框再校正一次：還有疊到的招牌就挪到最近的空位
+  // 效能：每個招牌只讀一次實際方框，之後用「位移量」推算候選位置（margin 改變量＝畫面位移量），
+  // 不再每個候選位置都讀 getBoundingClientRect 強制重排；候選點上限 160×16，且搬移超過 110px 就放棄、回到原位。
+  function fixOverlapsByRects() {
+    const mapRect = map.getContainer().getBoundingClientRect();
+    const size = map.getSize();
+    const list = [];
+    markersLayer.eachLayer(m => {
+      const el = m.getElement();
+      const pin = el && el.querySelector(".dl-pin");
+      if (pin) list.push({ el, pin, sel: pin.classList.contains("sel") });
+    });
+    const obsEls = [...document.querySelectorAll(".dl-map-btns > button, .dl-me .core, .dl-drop-pin")];
+    const rect = (e) => { const r = e.getBoundingClientRect(); return { l: r.left - mapRect.left, t: r.top - mapRect.top, r: r.right - mapRect.left, b: r.bottom - mapRect.top + (e.classList.contains("dl-sign") ? 6 : 0) }; };
+    const overlap = (a, b) => a.l < b.r + 3 && a.r + 3 > b.l && a.t < b.b + 3 && a.b + 3 > b.t;
+    const inside = (q) => q.l >= 4 && q.r <= size.x - 4 && q.t >= 4 && q.b <= size.y - 2;
+    list.sort((a, b) => (b.sel ? 1 : 0) - (a.sel ? 1 : 0));
+    const placed = [];
+    const obs = obsEls.map(rect);
+    const MAXR = 220;
+    list.forEach(it => {
+      const ml0 = parseFloat(it.el.style.marginLeft) || 0, mt0 = parseFloat(it.el.style.marginTop) || 0;
+      const q0 = rect(it.pin); // 目前實際位置，只讀這一次
+      const at = (dx, dy) => ({ l: q0.l + dx, r: q0.r + dx, t: q0.t + dy, b: q0.b + dy });
+      const bad = (q) => placed.some(p => overlap(q, p)) || obs.some(p => overlap(q, p));
+      let fx = 0, fy = 0;
+      if (bad(q0) || !inside(q0)) {
+        let done = false;
+        for (let k = 1; k <= 3100 && !done; k++) {
+          const rr = 4 * Math.sqrt(k);
+          if (rr > MAXR) break;
+          for (let t = 0; t < 16 && !done; t++) {
+            const a = t * Math.PI / 8;
+            const dx = rr * Math.cos(a), dy = rr * Math.sin(a);
+            const q = at(dx, dy);
+            if (inside(q) && !bad(q)) { fx = dx; fy = dy; done = true; }
+          }
+        }
+        if (done) {
+          it.el.style.marginLeft = (ml0 + fx).toFixed(1) + "px";
+          it.el.style.marginTop = (mt0 + fy).toFixed(1) + "px";
+        }
+      }
+      placed.push(at(fx, fy));
     });
   }
 
@@ -454,7 +570,7 @@
     st.selectedKey = key;
     renderMap(false, st.view === "map");
     renderList();
-    if (source === "map") scrollCardIntoView(key);
+    if (source === "map" || source === "list") scrollCardIntoView(key);
     else if (st.view === "map") scrollCardIntoView(key, "nearest");
   }
   function clearSelection(refit) {
@@ -518,13 +634,16 @@
       located.forEach(o => {
         const pt = markerCoords[o.key];
         const isSel = o.key === st.selectedKey;
-        const cls = "dl-pin" + (o.amount ? " has-fixed" : (o.est_fare ? " has-fare" : "")) + (isSel ? " sel" : "");
+        const sb = ClaimRules.signboardLabel(o);
+        const sub = o.time ? esc(o.time) : (o.kind === "預約單" ? "預約" : "");
+        const cls = "dl-pin dl-sign" + (located.length >= 14 ? " compact" : "") + (o.time || o.kind === "預約單" ? " book" : "") + (isSel ? " sel" : "");
         const icon = L.divIcon({
           className: "dl-pin-icon",
-          html: '<div class="' + cls + '" data-pin="' + esc(o.key) + '"><span class="pdot"></span>' + esc(pinLabel(o)) + '</div>',
+          html: '<div class="' + cls + '" data-pin="' + esc(o.key) + '"><span class="sb-dot"></span><span class="sb-main">' + esc(sb.main) + '</span>' +
+            (sub ? '<span class="sb-sub">' + sub + '</span>' : "") + '<span class="sb-tip" aria-hidden="true"></span></div>',
           iconSize: [0, 0], iconAnchor: [0, 0],
         });
-        const m = L.marker(pt, { icon, zIndexOffset: isSel ? 1000 : (o.amount || o.est_fare ? 200 : 0), bubblingMouseEvents: false });
+        const m = L.marker(pt, { icon, zIndexOffset: isSel ? 3000 : (o.time ? 100 : 0), bubblingMouseEvents: false });
         m._dlBase = L.latLng(pt);
         m.on("click", (ev) => { if (ev && ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); selectOrder(o.key, "map"); });
         m.addTo(markersLayer);
@@ -712,7 +831,7 @@
   async function claim(btn) {
     const o = st.live && st.live.orders.find(x => x.key === btn.dataset.claim);
     if (!o) return;
-    const text = buildLineClaimText(o);
+    const text = o.status === "已消失" ? buildLineClaimText(o) : compliantPhrase(o);
     if (!text || text === "即時 我接") return;
     const ok = await copyText(text);
     if (ok) toast("已複製「" + shortForToast(text, 30) + "」，開啟 LINE 選群組中...");
@@ -730,6 +849,13 @@
     if (e.target.closest("#dlLocStart")) { startLocate(false); return; }
     const sb = e.target.closest(".dl-sortseg button[data-sort]");
     if (sb) { st.sort = sb.dataset.sort === "latest" ? "latest" : "near"; renderList(); $("dlListPane").scrollTo({ top: 0 }); return; }
+    const sl = e.target.closest(".dl-slot[data-slot]");
+    if (sl) {
+      if (sl.disabled) return;
+      st.slots[sl.dataset.slotkey] = sl.dataset.slot;
+      renderList();
+      return;
+    }
     const cb = e.target.closest(".dl-claim");
     if (cb) { claim(cb); return; }
     const chip = e.target.closest(".dl-chip[data-f]");
@@ -779,6 +905,7 @@
 
   // 預覽測試用：讀取目前排序（不含司機座標）
   window.__dlClaimText = buildLineClaimText;  // 測試用
+  window.__dlCompliantPhrase = (key) => { const o = st.live && st.live.orders.find(x => x.key === key); return o ? compliantPhrase(o) : null; };
   window.__dlSplitDebug = () => ({
     located: !!loc.pos, status: loc.status, sort: st.sort, selectedKey: st.selectedKey,
     cards: [...document.querySelectorAll("#dlList .dl-card[data-pick]")].map(c => ({

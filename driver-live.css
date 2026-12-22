@@ -1,4 +1,4 @@
-/* 司機端「即時活單」分頁（地圖＋清單預覽）— 沿用司機頁深色車隊低彩度質感 */
+/* 司機端「即時活單」分頁（地圖＋清單地圖小招牌與合規喊單）— 沿用司機頁深色車隊低彩度質感 */
 .dtabs{position:sticky;top:57px;z-index:640;padding:10px 12px 8px;background:rgba(11,17,32,.92);
   -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
 .dtabs-seg{position:relative;display:flex;max-width:520px;margin:0 auto;padding:4px;border-radius:14px;
@@ -257,3 +257,57 @@ body.dl-splitmode .dl-summary{flex-wrap:nowrap;gap:6px}
 body.dl-splitmode .dl-live-pill, body.dl-splitmode .dl-gone-pill{white-space:nowrap}
 body.dl-splitmode .dl-gone-pill{padding-left:6px}
 body.dl-splitmode .dl-viewseg button{padding:0 8px}
+
+/* ===== 地圖小招牌與合規喊單：地圖地點小招牌 ===== */
+.dl-sign{gap:5px;padding:4px 9px 4px 8px;max-width:150px;
+  background:rgba(17,24,39,.80);color:#f8fafc;border:1px solid rgba(203,213,225,.30);
+  -webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%);
+  font-size:12.5px;font-weight:700;letter-spacing:.1px;
+  box-shadow:0 6px 16px rgba(2,6,23,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  transform:translate(-50%, calc(-100% - 8px));transform-origin:50% 100%}
+.dl-sign.compact{max-width:124px;padding:3px 8px 3px 7px;font-size:12px}
+.dl-sign .sb-dot{width:6px;height:6px;border-radius:50%;background:#94a3b8;flex:none}
+.dl-sign.book .sb-dot{background:#7dd3fc}
+.dl-sign .sb-main{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dl-sign .sb-sub{flex:none;font-size:10.5px;font-weight:700;color:#bae6fd;padding-left:5px;border-left:1px solid rgba(203,213,225,.25);
+  font-variant-numeric:tabular-nums}
+.dl-sign .sb-tip{position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-4.5px;
+  background:rgba(17,24,39,.88);border-right:1px solid rgba(203,213,225,.30);border-bottom:1px solid rgba(203,213,225,.30);
+  transform:rotate(45deg);border-radius:0 0 2px 0}
+.dl-sign.sel{background:#f8fafc;color:#0b1120;border-color:#f8fafc;max-width:190px;
+  transform:translate(-50%, calc(-100% - 9px)) scale(1.12);
+  box-shadow:0 0 0 3px rgba(125,211,252,.45), 0 10px 24px rgba(2,6,23,.7)}
+.dl-sign.sel .sb-dot{background:#0284c7}
+.dl-sign.sel .sb-sub{color:#0369a1;border-left-color:rgba(15,23,42,.18)}
+.dl-sign.sel .sb-tip{background:#f8fafc;border-color:#f8fafc}
+
+/* ===== 地圖小招牌與合規喊單：合規喊單列 ===== */
+.dl-claimbar{margin:8px 0 8px;padding:9px 10px 10px;border-radius:14px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.18)}
+.dl-claimtop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.dl-slots{display:inline-flex;gap:3px;padding:3px;border-radius:999px;background:rgba(2,6,23,.55);border:1px solid rgba(148,163,184,.18)}
+.dl-slot{min-width:38px;height:30px;padding:0 10px;border-radius:999px;font-size:14px;font-weight:800;color:#cbd5e1;
+  font-variant-numeric:tabular-nums;transition:background-color .18s ease,color .18s ease,transform .16s var(--spring)}
+.dl-slot:active{transform:scale(.94)}
+.dl-slot.on{background:#e2e8f0;color:#0b1120;box-shadow:0 1px 4px rgba(2,6,23,.5)}
+.dl-slot[disabled]{opacity:.28;cursor:not-allowed}
+.dl-why{font-size:11.5px;font-weight:600;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-claim2{display:flex;align-items:center;justify-content:center;width:100%;margin:0;min-height:42px;font-size:15px;
+  background:#f1f5f9;color:#0b1120;transition:transform .16s var(--spring), background-color .18s ease}
+.dl-claim2 b{font-weight:900;margin:0 1px}
+.dl-claim2:active{transform:scale(.97);background:#cbd5e1}
+.dl-scard .dl-foot{border-top:none;margin-top:4px}
+
+/* 地圖小招牌與合規喊單：分屏地圖稍微縮小，讓第一張卡的喊單按鈕完整露出 */
+body.dl-splitmode .dl-map-wrap{height:min(var(--dl-map-h, 292px), 262px)}
+.dl-scard .dl-pick{font-size:17px;margin-top:5px}
+.dl-scard .dl-drop{font-size:15.5px}
+.dl-scard{padding-top:9px}
+.dl-claimbar{margin:6px 0 8px;padding:8px 10px 9px}
+/* 地圖小招牌與合規喊單：地圖按鈕改放左上角 */
+.dl-map-btns{top:10px;bottom:auto;right:auto;left:10px}
+
+/* 地圖小招牌與合規喊單：活單太密、附近沒有空位的招牌縮成小圓點，避免文字互相疊住（點一下仍可選取） */
+.dl-sign.dot{width:14px;height:14px;min-width:0;max-width:14px;padding:0;gap:0;justify-content:center;
+  transform:translate(-50%, -50%);border-radius:50%}
+.dl-sign.dot .sb-main,.dl-sign.dot .sb-sub,.dl-sign.dot .sb-tip{display:none}
+.dl-sign.dot .sb-dot{width:6px;height:6px}
