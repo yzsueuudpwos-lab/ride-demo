@@ -50,6 +50,26 @@
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const rawHtml = (s) => esc(s).replace(/[\u2B07\u2935\u21E9]\uFE0F?|[\u21A3\u27A5]|➺\s*➺?\s*➤/g, "↓");
+  // ===== 安全字串工具（20261223a）：殘缺表情符號（孤立 UTF-16 surrogate）不會再讓 encodeURIComponent 丟 URI malformed =====
+  function safeStr(s) {
+    s = String(s ?? "");
+    let out = "";
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c >= 0xD800 && c <= 0xDBFF) {
+        const n = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+        if (n >= 0xDC00 && n <= 0xDFFF) { out += s[i] + s[i + 1]; i++; }
+      } else if (!(c >= 0xDC00 && c <= 0xDFFF)) out += s[i];
+    }
+    return out;
+  }
+  function safeEncodeURIComponent(s) {
+    const t = safeStr(s);
+    try { return encodeURIComponent(t); }
+    catch (_) { try { return encodeURIComponent(t.replace(/[\uD800-\uDFFF]/g, "")); } catch (__) { return ""; } }
+  }
+  // 以「字」為單位截斷，不會把表情符號切成一半
+  const safeCut = (s, n) => { const a = Array.from(String(s ?? "")); return n < 0 ? a.slice(n).join("") : a.slice(0, n).join(""); };
   const cssEsc = (s) => (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&");
 
   function agoLabel(sec) {
@@ -302,7 +322,7 @@
       t = t.replace(/^[\/／|｜・•·\-—–\s.。]+/, "");
       t = t.replace(/^[A-Za-z]{1,3}[\/／]+\s*/, "");                          // 「W/2230…」代號夾斜線
       t = t.replace(/^\d{1,2}\/\d{1,2}\s*(?=[\u4e00-\u9fff\d⏰])/, "");      // 「12/23…」日期
-      t = t.replace(/^[⏰🕒⌚\s]+/, "");
+      t = t.replace(/^[⏰🕒⌚\s]+/u, "");   // 加 u：否則 🕒 會被拆成半個 surrogate，把開頭表情符號的前半切掉 → 殘缺字元
       t = t.replace(/^\d{1,2}[.:：]\d{2}\s*(?=[\u4e00-\u9fff])/, "");       // 「05.30中壢區…」
       t = t.replace(/^\d{3,4}\s*(?=[\u4e00-\u9fff])/, "");                   // 「2230大安區…」「106臺北市…」
       t = t.replace(/^[A-Za-z]{1,3}\s*(?=[\u4e00-\u9fff])/, "");             // 「S 板橋…」「FX 中和…」「C板橋…」
@@ -315,7 +335,7 @@
   function gmapsBtnHtml(o) {
     const q = gmapsQuery(o.pickup);
     if (!q || !/[\u4e00-\u9fff]/.test(q)) return "";
-    const href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+    const href = "https://www.google.com/maps/search/?api=1&query=" + safeEncodeURIComponent(q);
     return '<a class="dl-gmaps" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" aria-label="在 Google 地圖看 ' + esc(q) + ' 的店名招牌與街景">' + GMAPS_PIN + '<span>看招牌・地圖</span></a>';
   }
 
@@ -592,7 +612,7 @@
     const p = markerCoords[o.key] || [o.pickup_geo.lat, o.pickup_geo.lng];
     const d = [o.dropoff_geo.lat, o.dropoff_geo.lng];
     L.polyline([p, d], { color: "#38bdf8", weight: 4, opacity: 0.92, dashArray: "7 8", lineCap: "round" }).addTo(routeLayer);
-    const dLabel = (o.dropoff || "下車點").slice(0, 8);
+    const dLabel = safeCut(o.dropoff || "下車點", 8);
     const dropIcon = L.divIcon({
       className: "dl-drop-icon",
       html: '<div class="dl-drop-pin"><span class="ddot"></span>下車・' + esc(dLabel) + '</div>',
@@ -821,7 +841,7 @@
 
     if (markersLayer) {
       markersLayer.clearLayers();
-      located.forEach(o => {
+      located.forEach(o => { try {
         const pt = markerCoords[o.key];
         const isSel = o.key === st.selectedKey;
         const sb = ClaimRules.signboardLabel(o);
@@ -837,7 +857,7 @@
         m._dlBase = L.latLng(pt);
         m.on("click", (ev) => { if (ev && ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); selectOrder(o.key, "map"); });
         m.addTo(markersLayer);
-      });
+      } catch (e) { console.warn("即時活單：單個地圖標記顯示異常，已略過", e); } });
       scheduleDeclutter();
     }
     drawDriver();
@@ -870,6 +890,19 @@
     }
   }
 
+  // 單張卡片出錯只降級成簡易卡，不會讓整份清單空白
+  function safeCard(o, compact) {
+    try { return card(o, compact); }
+    catch (e) {
+      console.warn("即時活單：單張卡片顯示異常，改用簡易卡", e);
+      const k = safeStr(o && o.key);
+      return '<article class="dl-card' + (o && o.status === "已消失" ? " gone" : "") + '" data-pick="' + esc(k) + '"><div class="dl-route"><div class="dl-pick">' +
+        esc(safeStr((o && (o.pickup || o.claim_text)) || "（這筆單顯示異常）")) + '</div>' +
+        (o && o.dropoff ? '<div class="dl-drop">→ ' + esc(safeStr(o.dropoff)) + '</div>' : "") + '</div>' +
+        '<div class="dl-acts"><button type="button" class="dl-rawbtn" aria-expanded="false" data-raw="' + esc(k) + '">查看原文<span class="cv">▼</span></button></div></article>';
+    }
+  }
+
   function renderList() {
     renderSortBar();
     const d = st.live;
@@ -884,15 +917,19 @@
     $("dlFilterInfo").textContent = st.filter === "全部" ? "" : st.filter + "：喊單中 " + live.length + " 筆";
     let h = "";
     if (!compact) h += '<div class="dl-sec"><span>喊單中 ' + live.length + ' 筆</span></div>';
-    h += live.length ? live.map(o => card(o, compact)).join("") : '<div class="dl-empty">目前沒有符合的喊單</div>';
+    h += live.length ? live.map(o => safeCard(o, compact)).join("") : '<div class="dl-empty">目前沒有符合的喊單</div>';
     if (!compact && st.showGone) {
       h += '<div class="dl-sec"><span>已消失 ' + gone.length + ' 筆</span><button type="button" id="dlCollapseGone">' + (st.goneCollapsed ? "展開" : "收合") + '</button></div>';
-      if (!st.goneCollapsed) h += gone.map(o => card(o, false)).join("");
+      if (!st.goneCollapsed) h += gone.map(o => safeCard(o, false)).join("");
     }
     $("dlList").innerHTML = h;
   }
 
   function render(refitFilter) {
+    try { renderAll(refitFilter); }
+    catch (e) { console.warn("即時活單：畫面重畫異常（資料已收到，非連線問題）", e); st.renderErr = true; }
+  }
+  function renderAll(refitFilter) {
     const d = st.live;
     updateErrBar();
     sizeLayout();
@@ -941,11 +978,11 @@
       if (!d || !Array.isArray(d.orders)) throw new Error("bad json");
       markOk(d);
       pending = false;
-      render(false);
-      sizeLayout();
+      try { render(false); sizeLayout(); }
+      catch (e) { console.warn("即時活單：畫面重畫異常（資料已收到，非連線問題）", e); }
     } catch (e) {
       st.err = true; st.loading = false;
-      render(false);
+      try { render(false); } catch (_) {}
     } finally {
       inFlight = false;
     }
@@ -981,7 +1018,7 @@
   }
   // LINE 官方分享網址：開啟 LINE 並跳出選聊天室／群組畫面，帶入接單文字（line:// 在 iPhone 會顯示「無法連線」）
   function buildLineShareUrl(text) {
-    return "https://line.me/R/share?text=" + encodeURIComponent(String(text || ""));
+    return "https://line.me/R/share?text=" + safeEncodeURIComponent(String(text || ""));
   }
   window.__dlLineShareUrl = buildLineShareUrl;
   function openLine(text) {
