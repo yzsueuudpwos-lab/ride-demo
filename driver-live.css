@@ -311,3 +311,13 @@ body.dl-splitmode .dl-map-wrap{height:min(var(--dl-map-h, 292px), 262px)}
   transform:translate(-50%, -50%);border-radius:50%}
 .dl-sign.dot .sb-main,.dl-sign.dot .sb-sub,.dl-sign.dot .sb-tip{display:none}
 .dl-sign.dot .sb-dot{width:6px;height:6px}
+
+
+/* ===== 看招牌・地圖 ===== */
+.dl-gmaps{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border-radius:999px;
+  background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.26);color:#e2e8f0;
+  font-size:13px;font-weight:700;line-height:1;white-space:nowrap;text-decoration:none;-webkit-tap-highlight-color:transparent;
+  transition:transform .12s ease,background .2s ease}
+.dl-gmaps svg{flex:none;opacity:.85}
+.dl-gmaps:active{transform:scale(.95);background:rgba(148,163,184,.2)}
+.dl-acts{gap:8px}

@@ -289,6 +289,32 @@
     return '<span class="dl-t">即時</span>';
   }
 
+
+  // ===== 看招牌・地圖：清理上車地址後開 Google 地圖搜尋 =====
+  function gmapsQuery(v) {
+    let t = String(v || "").replace(/^(?:上車?地?點?|上車處|起點|上🚘)?\s*[:：]\s*/, "").trim();
+    for (let i = 0; i < 4; i++) {
+      const b = t;
+      t = t.replace(/^[\/／|｜・•·\-—–\s.。]+/, "");
+      t = t.replace(/^[A-Za-z]{1,3}[\/／]+\s*/, "");                          // 「W/2230…」代號夾斜線
+      t = t.replace(/^\d{1,2}\/\d{1,2}\s*(?=[\u4e00-\u9fff\d⏰])/, "");      // 「12/23…」日期
+      t = t.replace(/^[⏰🕒⌚\s]+/, "");
+      t = t.replace(/^\d{1,2}[.:：]\d{2}\s*(?=[\u4e00-\u9fff])/, "");       // 「05.30中壢區…」
+      t = t.replace(/^\d{3,4}\s*(?=[\u4e00-\u9fff])/, "");                   // 「2230大安區…」「106臺北市…」
+      t = t.replace(/^[A-Za-z]{1,3}\s*(?=[\u4e00-\u9fff])/, "");             // 「S 板橋…」「FX 中和…」「C板橋…」
+      if (t === b) break;
+    }
+    t = t.replace(/^(?:臺北市|台北市)?北市/, "台北市");
+    return t.trim();
+  }
+  const GMAPS_PIN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>';
+  function gmapsBtnHtml(o) {
+    const q = gmapsQuery(o.pickup);
+    if (!q || !/[\u4e00-\u9fff]/.test(q)) return "";
+    const href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+    return '<a class="dl-gmaps" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" aria-label="在 Google 地圖看 ' + esc(q) + ' 的店名招牌與街景">' + GMAPS_PIN + '<span>看招牌・地圖</span></a>';
+  }
+
   // ===== 卡片 =====
   function card(o, compact) {
     const gone = o.status === "已消失";
@@ -299,7 +325,7 @@
     const rawBox = '<div class="dl-rawbox' + (open ? " open" : "") + '"><div>' +
         '<div class="dl-rawh">原文第 ' + esc(o.latest_raw_id) + ' 則 · ' + esc(last) + ' · 共出現 ' + esc((o.raw_ids || []).length) + ' 次</div>' +
         '<div class="dl-rawtext">' + rawHtml(o.raw_text) + '</div></div></div>';
-    const acts = '<div class="dl-acts"><button type="button" class="dl-rawbtn" aria-expanded="' + open + '" data-raw="' + esc(o.key) + '">查看原文<span class="cv">▼</span></button>' +
+    const acts = '<div class="dl-acts">' + gmapsBtnHtml(o) + '<button type="button" class="dl-rawbtn" aria-expanded="' + open + '" data-raw="' + esc(o.key) + '">查看原文<span class="cv">▼</span></button>' +
         '</div>';
     const claimBar = !gone ? claimBarHtml(o) : "";
 
@@ -860,6 +886,7 @@
     if (cb) { claim(cb); return; }
     const chip = e.target.closest(".dl-chip[data-f]");
     if (chip) { st.filter = chip.dataset.f; render(true); return; }
+    if (e.target.closest(".dl-gmaps")) { e.stopPropagation(); return; }
     const rb = e.target.closest(".dl-rawbtn");
     if (rb) {
       const k = rb.dataset.raw, box = rb.closest(".dl-card").querySelector(".dl-rawbox");
