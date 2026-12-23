@@ -369,3 +369,25 @@ body.dl-splitmode .dl-map-wrap{height:min(var(--dl-map-h, 292px), 262px)}
 .dl-cfbtn.primary{background:#f1f5f9;color:#0b1120;border-color:#f1f5f9}
 .dl-cfprev{grid-column:1 / -1;padding:8px 10px;border-radius:10px;background:rgba(148,163,184,.08);color:#cbd5e1;
   font-size:12px;line-height:1.5;white-space:pre-line}
+
+/* ===== 20261223 預覽：分區數字聚合泡泡（深色霧面、Apple 質感） ===== */
+.dl-cluster-icon{background:transparent;border:none}
+.dl-cluster{position:relative;display:flex;align-items:center;justify-content:center;border-radius:50%;
+  transform:translate(-50%,-50%);
+  background:rgba(28,28,30,.80);color:#f5f5f7;
+  border:1px solid rgba(255,255,255,.22);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);
+  box-shadow:0 6px 18px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.14);
+  font-size:16px;font-weight:800;letter-spacing:-.2px;font-variant-numeric:tabular-nums;
+  cursor:pointer;
+  transition:transform .16s cubic-bezier(.2,.8,.2,1), background-color .18s ease}
+.dl-cluster::before{content:"";position:absolute;inset:-5px;border-radius:50%;border:1px solid rgba(255,255,255,.10)}
+.dl-cluster:active{transform:translate(-50%,-50%) scale(.9)}
+.dl-cluster.book .cl-book{position:absolute;top:1px;right:1px;width:9px;height:9px;border-radius:50%;
+  background:#d4b06a;border:1.5px solid rgba(28,28,30,.9)}
+.dl-cluster.sel{background:#f5f5f7;color:#1c1c1e;border-color:#f5f5f7;
+  box-shadow:0 0 0 4px rgba(125,211,252,.40), 0 8px 20px rgba(0,0,0,.4)}
+/* 新出現的圖釘／泡泡淡入；既有的不動、不閃 */
+.leaflet-marker-icon.dl-node-in{animation:dlNodeIn .28s ease-out}
+@keyframes dlNodeIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.leaflet-marker-icon.dl-node-in{animation:none}}

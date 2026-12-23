@@ -47,6 +47,9 @@
   let tileLayer = null;
   let hasFittedOnce = false;
   let markerCoords = {};
+  let lastMapSize = "";
+  let userMovedMap = false;   // 使用者拖曳／縮放過 → 之後輪詢絕不改視野
+  let programmatic = false;   // 程式自己移動地圖時為 true，用來分辨使用者操作
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const rawHtml = (s) => esc(s).replace(/[\u2B07\u2935\u21E9]\uFE0F?|[\u21A3\u27A5]|➺\s*➺?\s*➤/g, "↓");
@@ -148,7 +151,11 @@
       const wrap = document.querySelector(".dl-map-wrap");
       const mapH = Math.round(Math.min(300, Math.max(250, window.innerHeight * 0.35)));
       wrap.style.setProperty("--dl-map-h", mapH + "px");
-      if (map) map.invalidateSize();
+      // 止跳：容器尺寸沒變就不重算地圖（invalidateSize 會讓畫面微移）
+      if (map) {
+        const sz = map.getContainer().clientWidth + "x" + map.getContainer().clientHeight;
+        if (sz !== lastMapSize) { lastMapSize = sz; map.invalidateSize({ pan: false }); }
+      }
     } else {
       shell.style.removeProperty("--dl-shell-h");
     }
@@ -199,7 +206,14 @@
     markersLayer = L.layerGroup().addTo(map);
     driverLayer = L.layerGroup().addTo(map);
     map.on("click", () => { if (st.selectedKey) clearSelection(true); });
-    map.on("zoomend moveend", declutterPins);
+    // 分區數字聚合：只有使用者手動縮放結束才依新 zoom 重新聚合；平移結束不重畫
+    map.on("zoomend", () => { if (spider) spider = null; clusterZoom = null; renderMap(false, false); });
+    const markUser = () => { if (!programmatic) userMovedMap = true; };
+    map.on("dragstart", markUser);
+    map.on("zoomstart", markUser);
+    const cont = map.getContainer();
+    cont.addEventListener("wheel", markUser, { passive: true });
+    cont.addEventListener("touchstart", (e) => { if (e.touches && e.touches.length > 1) markUser(); }, { passive: true });
     drawDriver();
   }
 
@@ -235,7 +249,7 @@
       loc.status = "ok"; loc.denied = false;
       drawDriver(); renderLocBtn();
       render(false);
-      if (first && map && st.view === "map" && !st.selectedKey) fitAllMarkers(true);
+      if (first && map && st.view === "map" && !st.selectedKey && !userMovedMap) fitAllMarkers(true);
     };
     const onErr = (err) => {
       if (loc.pos) return;
@@ -530,8 +544,9 @@
     const cp = t.closest("[data-fcopy]");
     if (cp) {
       const text = cp.dataset.fcopy;
-      const ok = await copyText(text);
-      toast(ok ? "已複製「" + text + "」，進 LINE 群組先點 @派單員 再貼上" : "複製失敗，請長按手動複製");
+      const ok = copyTextSync(text);
+      toast(ok ? "✅ 已複製「" + text + "」，進 LINE 選群組貼上" : "複製失敗，請長按手動複製", 3200);
+      wakeLineApp();
       return true;
     }
     const ce = t.closest("[data-fcardedit]");
@@ -544,8 +559,9 @@
         rerenderKeepScroll(ce || fc);
       } else {
         const text = buildCardText(c);
-        const ok = await copyText(text);
-        toast(ok ? "已複製駕駛名片，進 LINE 群組先點 @派單員 再貼上" : "複製失敗，請長按手動複製");
+        const ok = copyTextSync(text);
+        toast(ok ? "✅ 已複製駕駛名片，進 LINE 選群組貼上" : "複製失敗，請長按手動複製", 3200);
+        wakeLineApp();
       }
       return true;
     }
@@ -557,8 +573,9 @@
       st.cardEdit.delete(cs.dataset.cardsave);
       rerenderKeepScroll(cs);
       if (cardFilled(c)) {
-        const ok = await copyText(buildCardText(c));
-        toast(ok ? "名片已儲存並複製，進 LINE 群組先點 @派單員 再貼上" : "名片已儲存");
+        const ok = copyTextSync(buildCardText(c));
+        toast(ok ? "✅ 名片已儲存並複製，進 LINE 選群組貼上" : "名片已儲存", 3200);
+        if (ok) wakeLineApp();
       } else toast("名片已儲存");
       return true;
     }
@@ -581,8 +598,9 @@
       const d = st.drop[k] || {};
       if (!String(d.km || "").trim() || !String(d.fare || "").trim()) { toast("請先填公里和金額"); return true; }
       const text = dropText(k);
-      const ok = await copyText(text);
-      toast(ok ? "已複製「" + text + "」，進 LINE 群組先點 @派單員 再貼上" : "複製失敗，請長按手動複製");
+      const ok = copyTextSync(text);
+      toast(ok ? "✅ 已複製「" + text + "」，進 LINE 選群組貼上" : "複製失敗，請長按手動複製", 3200);
+      wakeLineApp();
       return true;
     }
     if (t.closest(".dl-flow")) return true; // 點展開區空白不觸發選卡
@@ -612,7 +630,7 @@
     if (!routeLayer) return;
     routeLayer.clearLayers();
     if (!o || !o.pickup_geo || !o.dropoff_geo) return;
-    const p = markerCoords[o.key] || [o.pickup_geo.lat, o.pickup_geo.lng];
+    const p = displayPos(o);
     const d = [o.dropoff_geo.lat, o.dropoff_geo.lng];
     L.polyline([p, d], { color: "#38bdf8", weight: 4, opacity: 0.92, dashArray: "7 8", lineCap: "round" }).addTo(routeLayer);
     const dLabel = safeCut(o.dropoff || "下車點", 8);
@@ -625,6 +643,9 @@
   }
 
   function focusSelectedOrder(animate) {
+    asProgram(() => focusSelectedOrderInner(animate), 1200);
+  }
+  function focusSelectedOrderInner(animate) {
     if (!map || !st.selectedKey) return;
     const o = getFilteredLive().find(x => x.key === st.selectedKey);
     if (!o || !o.pickup_geo) return;
@@ -638,8 +659,15 @@
     }
   }
 
+  function asProgram(fn, ms) {
+    programmatic = true;
+    try { fn(); } finally { setTimeout(() => { programmatic = false; }, ms || 900); }
+  }
   function fitAllMarkers(animate) {
     if (!map) return;
+    asProgram(() => fitAllMarkersInner(animate));
+  }
+  function fitAllMarkersInner(animate) {
     const pts = Object.values(markerCoords);
     if (loc.pos) pts.push([loc.pos.lat, loc.pos.lng]);
     if (!pts.length) return;
@@ -649,7 +677,7 @@
         paddingTopLeft: [46, 40], paddingBottomRight: [46, 40], maxZoom: 14, animate: animate !== false,
       });
     }
-    setTimeout(declutterPins, 450);
+    // 聚合版不再做招牌位移去重疊
   }
 
   let declutterTimer = null;
@@ -781,6 +809,7 @@
   // ===== 選取連動 =====
   function selectOrder(key, source) {
     st.selectedKey = key;
+    if (source === "list") revealKey(key);
     renderMap(false, st.view === "map");
     renderList();
     if (source === "map" || source === "list") scrollCardIntoView(key);
@@ -810,7 +839,21 @@
     }
   }
 
-  // ===== 地圖繪製 =====
+  // ===== 地圖繪製：差量更新＋分區數字聚合（20261223 預覽）=====
+  //  - 每 5 秒輪詢只比對「這批地圖資料的簽章」：沒變、縮放沒變 → 完全不動任何圖釘
+  //  - 有變也只新增／移除／更新有變化的節點，其餘已畫好的原封不動
+  //  - 像素網格聚合：同一縮放下，螢幕距離 < CLUSTER_PX 的單合併成一顆數字泡泡；不需外部套件
+  const CLUSTER_PX = 64;
+  const nodes = new Map();      // nodeId → { marker, sig, kind, keys }
+  let nodeOfKey = {};           // 訂單 key → nodeId
+  let lastMapSig = null;
+  let clusterZoom = null;
+  let spider = null;            // { keys:[...] } 同座標多筆被點開時的扇形展開
+  let lastRouteSig = "";
+  let lastDriverSig = "";
+  window.__dlMap = () => map;
+  window.__dlMapStats = { renders: 0, skips: 0, adds: 0, removes: 0, updates: 0, fullClears: 0 };
+
   function checkSelectionGone() {
     if (!st.selectedKey || !st.live) return;
     const stillLive = st.live.orders.find(o => o.key === st.selectedKey && o.status === "喊單中");
@@ -823,55 +866,261 @@
     if (!match(stillLive, st.filter)) { st.open.delete(st.selectedKey); st.selectedKey = null; }
   }
 
+  function isBookedOrder(o) { return !!(o.time || o.kind === "預約單"); }
+
+  function pinSig(o) {
+    let sb; try { sb = ClaimRules.signboardLabel(o); } catch (_) { sb = { main: "上車點" }; }
+    const sub = o.time ? String(o.time) : (o.kind === "預約單" ? "預約" : "");
+    return [sb.main, sub, isBookedOrder(o) ? 1 : 0, o.key === st.selectedKey ? 1 : 0].join("|");
+  }
+  function pinIcon(o) {
+    let sb; try { sb = ClaimRules.signboardLabel(o); } catch (_) { sb = { main: "上車點" }; }
+    const isSel = o.key === st.selectedKey;
+    const sub = o.time ? esc(o.time) : (o.kind === "預約單" ? "預約" : "");
+    const cls = "dl-pin dl-sign" + (isBookedOrder(o) ? " book" : "") + (isSel ? " sel" : "");
+    return L.divIcon({
+      className: "dl-pin-icon",
+      html: '<div class="' + cls + '" data-pin="' + esc(o.key) + '"><span class="sb-dot"></span><span class="sb-main">' + esc(sb.main) + '</span>' +
+        (sub ? '<span class="sb-sub">' + sub + '</span>' : "") + '<span class="sb-tip" aria-hidden="true"></span></div>',
+      iconSize: [0, 0], iconAnchor: [0, 0],
+    });
+  }
+  function clusterIcon(members, selInside) {
+    const n = members.length;
+    const book = members.some(isBookedOrder);
+    const size = n >= 20 ? 50 : n >= 10 ? 46 : 42;
+    const cls = "dl-cluster" + (book ? " book" : "") + (selInside ? " sel" : "");
+    return L.divIcon({
+      className: "dl-cluster-icon",
+      html: '<div class="' + cls + '" data-cluster="' + n + '" style="width:' + size + 'px;height:' + size + 'px" role="button" aria-label="' + n + ' 筆活單，點一下放大展開"><span>' + n + '</span>' +
+        (book ? '<i class="cl-book" aria-hidden="true"></i>' : "") + '</div>',
+      iconSize: [0, 0], iconAnchor: [0, 0],
+    });
+  }
+
+  // 依目前縮放做像素距離聚合（以成員平均點為中心，半徑 CLUSTER_PX/2 內併入）
+  function computeClusters(located, zoom) {
+    const pts = located.map(o => {
+      const ll = L.latLng(o.pickup_geo.lat, o.pickup_geo.lng);
+      return { o, ll, p: map.project(ll, zoom) };
+    });
+    pts.sort((a, b) => (a.o.key < b.o.key ? -1 : a.o.key > b.o.key ? 1 : 0));
+    const clusters = [];
+    const R = CLUSTER_PX / 2;
+    pts.forEach(pt => {
+      let best = null, bestD = Infinity;
+      clusters.forEach(c => {
+        const d = c.center.distanceTo(pt.p);
+        if (d < R && d < bestD) { best = c; bestD = d; }
+      });
+      if (best) {
+        best.items.push(pt);
+        const n = best.items.length;
+        best.center = L.point(best.items.reduce((s, x) => s + x.p.x, 0) / n, best.items.reduce((s, x) => s + x.p.y, 0) / n);
+      } else clusters.push({ items: [pt], center: pt.p });
+    });
+    // 第二輪：兩顆群中心太近（< CLUSTER_PX）就合併，避免泡泡互相疊
+    let merged = true;
+    while (merged) {
+      merged = false;
+      outer:
+      for (let i = 0; i < clusters.length; i++) for (let j = i + 1; j < clusters.length; j++) {
+        if (clusters[i].center.distanceTo(clusters[j].center) < CLUSTER_PX) {
+          clusters[i].items = clusters[i].items.concat(clusters[j].items);
+          const n = clusters[i].items.length;
+          clusters[i].center = L.point(clusters[i].items.reduce((s, x) => s + x.p.x, 0) / n, clusters[i].items.reduce((s, x) => s + x.p.y, 0) / n);
+          clusters.splice(j, 1); merged = true; break outer;
+        }
+      }
+    }
+    return clusters;
+  }
+
+  function spiderPositions(keys, byKey) {
+    const out = {};
+    const first = byKey[keys[0]];
+    const c = L.latLng(first.pickup_geo.lat, first.pickup_geo.lng);
+    const zoom = map.getZoom();
+    const cp = map.project(c, zoom);
+    const n = keys.length;
+    const r = Math.max(46, 16 + n * 11);
+    keys.forEach((k, i) => {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / n;
+      const ll = map.unproject(L.point(cp.x + r * Math.cos(a), cp.y + r * Math.sin(a) + 14), zoom);
+      out[k] = [ll.lat, ll.lng];
+    });
+    return out;
+  }
+
+  function buildDesired(located) {
+    const zoom = map.getZoom();
+    const byKey = {}; located.forEach(o => { byKey[o.key] = o; });
+    const desired = new Map();
+    markerCoords = {};
+    located.forEach(o => { markerCoords[o.key] = [o.pickup_geo.lat, o.pickup_geo.lng]; });
+    let pool = located;
+    if (spider) {
+      const alive = spider.keys.filter(k => byKey[k]);
+      if (alive.length < 2) spider = null;
+      else {
+        spider.keys = alive;
+        const pos = spiderPositions(alive, byKey);
+        alive.forEach(k => {
+          const o = byKey[k];
+          desired.set("p:" + k, { kind: "pin", o, pos: pos[k], sig: "sp|" + pinSig(o), spider: true });
+          markerCoords[k] = pos[k];
+        });
+        pool = located.filter(o => !alive.includes(o.key));
+      }
+    }
+    computeClusters(pool, zoom).forEach(c => {
+      const members = c.items.map(x => x.o);
+      if (members.length === 1) {
+        const o = members[0];
+        desired.set("p:" + o.key, { kind: "pin", o, pos: [o.pickup_geo.lat, o.pickup_geo.lng], sig: pinSig(o) });
+      } else {
+        const keys = members.map(o => o.key).sort();
+        const ll = map.unproject(c.center, zoom);
+        const selInside = !!st.selectedKey && keys.includes(st.selectedKey);
+        const book = members.some(isBookedOrder);
+        desired.set("c:" + keys.join(","), {
+          kind: "cluster", members, keys, pos: [ll.lat, ll.lng],
+          sig: keys.length + "|" + (book ? 1 : 0) + "|" + (selInside ? 1 : 0),
+        });
+      }
+    });
+    nodeOfKey = {};
+    desired.forEach((d, id) => { (d.kind === "pin" ? [d.o.key] : d.keys).forEach(k => { nodeOfKey[k] = id; }); });
+    clusterZoom = zoom;
+    return desired;
+  }
+
+  function displayPos(o) {
+    const id = nodeOfKey[o.key];
+    const n = id && nodes.get(id);
+    if (n && n.kind === "cluster") { const ll = n.marker.getLatLng(); return [ll.lat, ll.lng]; }
+    if (n && n.spider) { const ll = n.marker.getLatLng(); return [ll.lat, ll.lng]; }
+    return markerCoords[o.key] || [o.pickup_geo.lat, o.pickup_geo.lng];
+  }
+
+  function makeNode(id, d) {
+    let m;
+    if (d.kind === "pin") {
+      const o = d.o;
+      m = L.marker(d.pos, { icon: pinIcon(o), zIndexOffset: o.key === st.selectedKey ? 3000 : (isBookedOrder(o) ? 100 : 0), bubblingMouseEvents: false });
+      m.on("click", (ev) => { if (ev && ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); selectOrder(o.key, "map"); });
+    } else {
+      const selInside = d.sig.endsWith("|1");
+      m = L.marker(d.pos, { icon: clusterIcon(d.members, selInside), zIndexOffset: 600, bubblingMouseEvents: false, keyboard: true, title: d.members.length + " 筆活單" });
+      m.on("click", (ev) => { if (ev && ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); expandCluster(id); });
+    }
+    m.addTo(markersLayer);
+    const el = m.getElement();
+    if (el) { el.classList.add("dl-node-in"); setTimeout(() => el.classList.remove("dl-node-in"), 400); }
+    return { marker: m, sig: d.sig, kind: d.kind, keys: d.kind === "pin" ? [d.o.key] : d.keys, spider: !!d.spider, o: d.o, members: d.members };
+  }
+
+  function syncNodes(desired) {
+    const S = window.__dlMapStats;
+    // 移除消失的
+    [...nodes.keys()].forEach(id => {
+      if (!desired.has(id)) { markersLayer.removeLayer(nodes.get(id).marker); nodes.delete(id); S.removes++; }
+    });
+    // 新增或更新
+    desired.forEach((d, id) => {
+      const cur = nodes.get(id);
+      if (!cur) { nodes.set(id, makeNode(id, d)); S.adds++; return; }
+      const ll = cur.marker.getLatLng();
+      if (Math.abs(ll.lat - d.pos[0]) > 1e-7 || Math.abs(ll.lng - d.pos[1]) > 1e-7) cur.marker.setLatLng(d.pos);
+      if (cur.sig !== d.sig) {
+        cur.marker.setIcon(d.kind === "pin" ? pinIcon(d.o) : clusterIcon(d.members, d.sig.endsWith("|1")));
+        if (d.kind === "pin") cur.marker.setZIndexOffset(d.o.key === st.selectedKey ? 3000 : (isBookedOrder(d.o) ? 100 : 0));
+        cur.sig = d.sig; S.updates++;
+      }
+      cur.o = d.o; cur.members = d.members; cur.spider = !!d.spider;
+    });
+  }
+
+  function expandCluster(id) {
+    const n = nodes.get(id);
+    if (!n || n.kind !== "cluster" || !map) return;
+    const members = n.members;
+    const lls = members.map(o => L.latLng(o.pickup_geo.lat, o.pickup_geo.lng));
+    const b = L.latLngBounds(lls);
+    const zoom = map.getZoom();
+    const ne = map.project(b.getNorthEast(), zoom), sw = map.project(b.getSouthWest(), zoom);
+    const spread = Math.hypot(ne.x - sw.x, ne.y - sw.y);
+    if (spread < 28 || zoom >= 17) {
+      // 座標幾乎相同：扇形展開成小招牌
+      spider = { keys: members.map(o => o.key) };
+      clusterZoom = null;
+      renderMap(false, false);
+      return;
+    }
+    // 地圖只有約 260px 高，padding 太大會讓 fitBounds 算不出更大的 zoom；至少放大 1 級並置中該區
+    const target = Math.min(16, map.getBoundsZoom(b, false, L.point(56, 64)));
+    const next = Math.max(target, Math.min(16, zoom + 2));
+    asProgram(() => map.setView(b.getCenter(), next, { animate: true }), 1400);
+  }
+
+  // 從清單點到還被收在聚合泡泡裡的單：放大到該區，讓它展開
+  function revealKey(key) {
+    if (!map || st.view !== "map") return;
+    const id = nodeOfKey[key];
+    const n = id && nodes.get(id);
+    if (n && n.kind === "cluster") expandCluster(id);
+  }
+
+  function drawDriverIfChanged() {
+    const sig = loc.pos ? loc.pos.lat.toFixed(6) + "," + loc.pos.lng.toFixed(6) : "";
+    if (sig === lastDriverSig) return;
+    lastDriverSig = sig;
+    drawDriver();
+  }
+
   function renderMap(refitFilter, focusSel) {
     if (st.view !== "map") return;
     ensureMap();
     sizeLayout();
+    if (!map || !markersLayer) return;
     const live = getFilteredLive();
     const located = live.filter(o => o.pickup_geo);
     const unlocatedCount = live.length - located.length;
 
     const ubar = $("dlUnlocBar");
     if (ubar) {
-      if (unlocatedCount > 0) {
-        ubar.hidden = false;
-        ubar.innerHTML = '<span>地圖已標 ' + located.length + ' 筆 · 另有 ' + unlocatedCount + ' 筆未定位（見下方清單）</span>';
-      } else ubar.hidden = true;
+      const txt = unlocatedCount > 0 ? '<span>地圖已標 ' + located.length + ' 筆 · 另有 ' + unlocatedCount + ' 筆未定位（見下方清單）</span>' : "";
+      if (unlocatedCount > 0) { if (ubar.innerHTML !== txt) ubar.innerHTML = txt; ubar.hidden = false; }
+      else ubar.hidden = true;
     }
 
     const sel = st.selectedKey ? (located.find(o => o.key === st.selectedKey) || null) : null;
-    markerCoords = computeJitteredCoords(located);
 
-    if (markersLayer) {
-      markersLayer.clearLayers();
-      located.forEach(o => { try {
-        const pt = markerCoords[o.key];
-        const isSel = o.key === st.selectedKey;
-        const sb = ClaimRules.signboardLabel(o);
-        const sub = o.time ? esc(o.time) : (o.kind === "預約單" ? "預約" : "");
-        const cls = "dl-pin dl-sign" + (located.length >= 14 ? " compact" : "") + (o.time || o.kind === "預約單" ? " book" : "") + (isSel ? " sel" : "");
-        const icon = L.divIcon({
-          className: "dl-pin-icon",
-          html: '<div class="' + cls + '" data-pin="' + esc(o.key) + '"><span class="sb-dot"></span><span class="sb-main">' + esc(sb.main) + '</span>' +
-            (sub ? '<span class="sb-sub">' + sub + '</span>' : "") + '<span class="sb-tip" aria-hidden="true"></span></div>',
-          iconSize: [0, 0], iconAnchor: [0, 0],
-        });
-        const m = L.marker(pt, { icon, zIndexOffset: isSel ? 3000 : (o.time ? 100 : 0), bubblingMouseEvents: false });
-        m._dlBase = L.latLng(pt);
-        m.on("click", (ev) => { if (ev && ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); selectOrder(o.key, "map"); });
-        m.addTo(markersLayer);
-      } catch (e) { console.warn("即時活單：單個地圖標記顯示異常，已略過", e); } });
-      scheduleDeclutter();
+    // 簽章：篩選＋每筆 key／座標／招牌內容／選取狀態＋縮放＋扇形展開狀態
+    const sig = st.filter + "#" + (st.selectedKey || "") + "#" + map.getZoom() + "#" + (spider ? spider.keys.join(",") : "") + "#" +
+      located.map(o => o.key + "@" + o.pickup_geo.lat.toFixed(6) + "," + o.pickup_geo.lng.toFixed(6) + "@" + pinSig(o)).sort().join(";");
+    const S = window.__dlMapStats;
+    if (sig !== lastMapSig || clusterZoom !== map.getZoom()) {
+      lastMapSig = sig;
+      S.renders++;
+      try { syncNodes(buildDesired(located)); }
+      catch (e) { console.warn("即時活單：地圖標記更新異常", e); }
+    } else {
+      S.skips++;
     }
-    drawDriver();
-    drawRouteFor(sel);
+    drawDriverIfChanged();
 
-    if (map) {
-      if (focusSel && sel) focusSelectedOrder(true);
-      else if (refitFilter || (!hasFittedOnce && located.length)) {
-        fitAllMarkers(hasFittedOnce);
-        hasFittedOnce = true;
-      }
+    const routeSig = sel ? sel.key + "|" + (sel.dropoff_geo ? sel.dropoff_geo.lat + "," + sel.dropoff_geo.lng : "") + "|" + displayPos(sel).join(",") : "";
+    if (routeSig !== lastRouteSig) { lastRouteSig = routeSig; drawRouteFor(sel); }
+
+    // 視野：只在首次載入、切換篩選、或使用者主動操作時調整；使用者拖曳／縮放過後，輪詢絕不改視野
+    if (focusSel && sel) focusSelectedOrder(true);
+    else if (refitFilter && located.length) {
+      // 使用者主動切換篩選：允許重新框全部
+      fitAllMarkers(hasFittedOnce); hasFittedOnce = true;
+    } else if (!hasFittedOnce && located.length) {
+      fitAllMarkers(false);
+      hasFittedOnce = true;
     }
   }
 
@@ -981,7 +1230,7 @@
       if (!d || !Array.isArray(d.orders)) throw new Error("bad json");
       markOk(d);
       pending = false;
-      try { render(false); sizeLayout(); }
+      try { render(false); }
       catch (e) { console.warn("即時活單：畫面重畫異常（資料已收到，非連線問題）", e); }
     } catch (e) {
       st.err = true; st.loading = false;
@@ -993,11 +1242,11 @@
 
   // ===== 複製並開 LINE =====
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     const t = $("toast"); if (!t) return;
     t.textContent = msg; t.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 2000);
+    toastTimer = setTimeout(() => t.classList.remove("show"), ms || 2000);
   }
   function fallbackCopy(text) {
     const ta = document.createElement("textarea");
@@ -1013,21 +1262,43 @@
     if (saved && sel) { sel.removeAllRanges(); sel.addRange(saved); }
     return ok;
   }
+  // 同步複製：一定要在點擊當下（user gesture）完成，後面才能立刻喚醒 LINE
+  function copyTextSync(text) {
+    let ok = fallbackCopy(text);
+    if (navigator.clipboard && window.isSecureContext) {
+      try { navigator.clipboard.writeText(text).catch(() => {}); if (!ok) ok = true; } catch (_) {}
+    }
+    return ok;
+  }
   async function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
       try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
     }
     return fallbackCopy(text);
   }
-  // LINE 官方分享網址：開啟 LINE 並跳出選聊天室／群組畫面，帶入接單文字（line:// 在 iPhone 會顯示「無法連線」）
-  function buildLineShareUrl(text) {
-    return "https://line.me/R/share?text=" + safeEncodeURIComponent(String(text || ""));
-  }
+  // 直接喚醒 LINE App 主畫面（不走 /R/share 強制分享頁、不把司機頁導向 line.me）
+  // 用隱藏 <a href="line://"> 觸發：iPhone Safari／主畫面 App 會由系統切到 LINE；
+  // 電腦或沒裝 LINE 的瀏覽器不會跳轉，司機頁網址與畫面完全不變。
+  const LINE_WAKE_URL = "line://";
+  window.__dlLineWakeUrl = LINE_WAKE_URL;
+  window.__dlLineWakeLog = [];
+  function buildLineShareUrl(text) { return LINE_WAKE_URL; } // 舊測試相容：已不再產生 line.me/R/share
   window.__dlLineShareUrl = buildLineShareUrl;
-  function openLine(text) {
+  function wakeLineApp() {
+    window.__dlLineWakeLog.push({ url: LINE_WAKE_URL, at: Date.now() });
     if (qs.get("noline") === "1") return;
-    try { window.location.href = buildLineShareUrl(text); } catch (_) {}
+    try {
+      const a = document.createElement("a");
+      a.href = LINE_WAKE_URL;
+      a.setAttribute("aria-hidden", "true");
+      a.tabIndex = -1;
+      a.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { try { a.remove(); } catch (_) {} }, 800);
+    } catch (_) {}
   }
+  function openLine(text) { wakeLineApp(); }
   // 接單文案：「@車隊名 時間 上車 → 下車 我接」，讓原 PO 車隊一眼看懂是在接哪張單
   function cleanPlace(v) {
     return String(v || "").replace(/^(?:上車?|下車?|上🚘|下🚘|起點|終點)?\s*[:：]\s*/, "").replace(/^[\/／\s]+/, "").trim();
@@ -1069,7 +1340,7 @@
     const c = loadCard();
     return cardComplete(c) ? combineClaimAndCard(phrase, c) : phrase;
   };
-  async function claim(btn) {
+  function claim(btn) {
     const o = st.live && st.live.orders.find(x => x.key === btn.dataset.claim);
     if (!o) return;
     const phrase = o.status === "已消失" ? buildLineClaimText(o) : compliantPhrase(o);
@@ -1077,21 +1348,19 @@
     const c = loadCard();
     const withCard = cardComplete(c);
     const text = withCard ? combineClaimAndCard(phrase, c) : phrase;
-    const ok = await copyText(text);
+    const ok = copyTextSync(text);
     if (withCard) {
       if (window.DriverCard) DriverCard.hideNudge();
       btn.classList.add("dl-claimed");
       const old = btn.innerHTML;
-      btn.innerHTML = '✅ 已複製喊單＋名片「<b>' + esc(phrase) + '</b>」';
+      btn.innerHTML = '✅ 已複製，開 LINE 貼到群組';
       setTimeout(() => { btn.innerHTML = old; btn.classList.remove("dl-claimed"); }, 4000);
-      if (ok) toast("已複製喊單＋名片，開啟 LINE 選群組中...");
-      else toast("開啟 LINE 選群組中...");
+      toast(ok ? "✅ 已複製喊單＋名片，進 LINE 選群組貼上" : "已開 LINE；若沒複製成功，請長按手動複製", 3600);
     } else {
-      if (ok) toast("已複製「" + shortForToast(phrase, 30) + "」，開啟 LINE 選群組中...");
-      else toast("開啟 LINE 選群組中...");
+      toast(ok ? "✅ 已複製「" + shortForToast(phrase, 30) + "」，進 LINE 選群組貼上" : "已開 LINE；若沒複製成功，請長按手動複製", 3600);
       if (window.DriverCard) DriverCard.showNudge();
     }
-    setTimeout(() => openLine(text), 180);
+    wakeLineApp();
   }
 
   document.addEventListener("input", (e) => {
