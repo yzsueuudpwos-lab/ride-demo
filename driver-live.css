@@ -391,3 +391,27 @@ body.dl-splitmode .dl-map-wrap{height:min(var(--dl-map-h, 292px), 262px)}
 .leaflet-marker-icon.dl-node-in{animation:dlNodeIn .28s ease-out}
 @keyframes dlNodeIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){.leaflet-marker-icon.dl-node-in{animation:none}}
+
+/* ===== 2026-12-23 預覽：派單車隊標籤、客人名稱、5／10／15 分鐘快選（低彩度、Apple 風格）===== */
+.dl-fleetbadge{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:62%;padding:3px 10px 3px 4px;border-radius:999px;
+  background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.28);line-height:1.2}
+.dl-fleetbadge .lbl{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.04em;color:#94a3b8;background:rgba(148,163,184,.18);
+  border-radius:999px;padding:2px 6px}
+.dl-fleetbadge .nm{font-size:15px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
+.dl-fleetbadge.anon .nm{color:#cbd5e1;font-weight:700}
+.dl-scard .dl-fleetbadge{max-width:56%;padding:2px 9px 2px 3px}
+.dl-scard .dl-fleetbadge .nm{font-size:14px}
+.gone .dl-fleetbadge .nm{color:#cbd5e1}
+.dl-cust{display:inline-flex;align-items:baseline;gap:6px;margin-top:8px;font-size:14.5px;line-height:1.3}
+.dl-cust .k{font-size:12px;font-weight:700;color:#94a3b8}
+.dl-cust .k::after{content:"：";margin-left:-2px}
+.dl-cust .v{font-weight:800;color:#f1f5f9}
+.dl-scard .dl-cust{margin-top:6px;font-size:13.5px}
+.dl-cust + .dl-pick{margin-top:3px}
+.dl-dmbar .dl-claimtop{justify-content:flex-start;gap:10px}
+.dl-etalabel{font-size:12.5px;font-weight:700;color:#94a3b8;white-space:nowrap}
+.dl-dmbar .dl-slots{margin-left:auto}
+.dl-eta{min-width:52px;display:inline-flex;align-items:baseline;justify-content:center;gap:1px}
+.dl-eta small{font-size:11px;font-weight:700;opacity:.8}
+.dl-eta.on{background:#f1f5f9;color:#0f172a}
+.dl-t.live{background:rgba(148,163,184,.2);color:#f1f5f9;font-variant-numeric:tabular-nums}

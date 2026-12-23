@@ -322,6 +322,8 @@
   }
 
   function timeTag(o) {
+    // 2026-12-23：30 分鐘內的近時間單後端歸為即時單；仍保留原本時間給司機看（即時 · 17:10）
+    if (o.time && o.kind === "即時單") return '<span class="dl-t live">即時 · ' + esc(o.time) + '</span>';
     if (o.time) return '<span class="dl-t book">預約 ' + esc(o.time) + '</span>';
     if (o.time_word && o.time_word !== "現在") return '<span class="dl-t book">' + esc(o.time_word) + '</span>';
     return '<span class="dl-t">即時</span>';
@@ -353,6 +355,39 @@
     return '<a class="dl-gmaps" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" aria-label="在 Google 地圖看 ' + esc(q) + ' 的店名招牌與街景">' + GMAPS_PIN + '<span>看招牌・地圖</span></a>';
   }
 
+  // ===== 2026-12-23 預覽：派單車隊、客人名稱、私訊車隊接單格式 =====
+  function fleetDisplayName(o) {
+    return String((o && (o.fleet_name || o.fleet)) || "").trim();
+  }
+  function isAnonFleet(name) {
+    return !name || /^車隊\s*[#＃]/.test(name) || name === "未知車隊";
+  }
+  function customerNameOf(o) {
+    if (!o) return "";
+    const direct = String(o.customer_name || "").trim();
+    if (direct) return direct;
+    for (const n of (o.notes || [])) {
+      const s = String(n || "").trim();
+      let m = s.match(/^客人\s*[:：]?\s*(.+)$/) || s.match(/^(?:乘客|Line\s*名[字稱])\s*[:：]\s*(.+)$/i);
+      if (m && m[1].trim()) return m[1].trim();
+    }
+    return "";
+  }
+  function isCustomerNote(n) {
+    const s = String(n || "").trim();
+    return /^客人\s/.test(s) || /^(?:客人|乘客|Line\s*名[字稱])\s*[:：]/i.test(s);
+  }
+  function fleetBadgeHtml(o) {
+    const name = fleetDisplayName(o);
+    const anon = isAnonFleet(name);
+    return '<span class="dl-fleetbadge' + (anon ? " anon" : "") + '" title="派單車隊"><span class="lbl">派單</span>' +
+      '<span class="nm">' + esc(name || "未知車隊") + '</span></span>';
+  }
+  function customerHtml(o) {
+    const c = customerNameOf(o);
+    return c ? '<div class="dl-cust"><span class="k">客人</span><span class="v">' + esc(c) + '</span></div>' : "";
+  }
+
   // ===== 卡片 =====
   function card(o, compact) {
     const gone = o.status === "已消失";
@@ -371,11 +406,12 @@
       // 分屏下半部：簡潔卡
       const extra = [];
       if (o.pax) extra.push('<span class="dl-t">' + esc(o.pax) + '</span>');
-      (o.notes || []).forEach(n => extra.push('<span class="dl-t">' + esc(n) + '</span>'));
+      (o.notes || []).filter(n => !isCustomerNote(n)).forEach(n => extra.push('<span class="dl-t">' + esc(n) + '</span>'));
       return '<article class="dl-card dl-scard' + (gone ? " gone" : "") + (sel ? " sel" : "") + '" data-key="' + esc(o.key) + '"' + (!gone ? ' data-pick="1"' : "") + '>' +
-        '<div class="dl-srow1"><span class="dl-dot" aria-hidden="true"></span><span class="dl-fleet">' + esc(o.fleet) + '</span>' +
+        '<div class="dl-srow1"><span class="dl-dot" aria-hidden="true"></span>' + fleetBadgeHtml(o) +
           (o.rate_label ? '<span class="dl-rate">' + esc(o.rate_label) + '</span>' : "") +
           '<span class="dl-sright">' + (dist != null ? '<span class="dl-dist">' + esc(distLabel(dist)) + '</span>' : "") + timeTag(o) + '</span></div>' +
+        customerHtml(o) +
         '<div class="dl-pick">' + esc(o.pickup || "（未寫上車點）") + '</div>' +
         (o.dropoff ? '<div class="dl-drop"><span class="arr">↓</span><span>' + esc(o.dropoff) + '</span></div>' : '<div class="dl-drop nodrop">（未寫下車點）</div>') +
         fareBarHtml(o) +
@@ -388,13 +424,14 @@
 
     const tags = [timeTag(o)];
     if (o.pax) tags.push('<span class="dl-t">' + esc(o.pax) + '</span>');
-    (o.notes || []).forEach(n => tags.push('<span class="dl-t">' + esc(n) + '</span>'));
+    (o.notes || []).filter(n => !isCustomerNote(n)).forEach(n => tags.push('<span class="dl-t">' + esc(n) + '</span>'));
     (o.areas || []).forEach(a => tags.push('<span class="dl-t area">' + esc(a) + '</span>'));
     return '<article class="dl-card' + (gone ? " gone" : "") + (sel ? " sel" : "") + '" data-key="' + esc(o.key) + '">' +
-      '<div class="dl-row1"><span class="dl-dot" aria-hidden="true"></span><span class="dl-fleet">' + esc(o.fleet) + '</span>' +
+      '<div class="dl-row1"><span class="dl-dot" aria-hidden="true"></span>' + fleetBadgeHtml(o) +
         (dist != null ? '<span class="dl-dist">' + esc(distLabel(dist)) + '</span>' : "") +
         '<span class="dl-ago">' + esc(agoLabel(o.age_sec) + " · 刷" + o.seen_count + "次") + '</span></div>' +
       (o.rate_label ? '<div><span class="dl-rate">' + esc(o.rate_label) + '</span></div>' : "") +
+      customerHtml(o) +
       '<div class="dl-pick">' + esc(o.pickup || "（未寫上車點）") + '</div>' +
       (o.dropoff ? '<div class="dl-drop"><span class="arr">↓</span><span>' + esc(o.dropoff) + '</span></div>' : '<div class="dl-drop nodrop">（未寫下車點）</div>') +
       fareBarHtml(o) +
@@ -413,30 +450,21 @@
   function compliantPhrase(o) {
     return ClaimRules.buildCompliantClaim(o, allLiveOrders(), driverDistKm(o), st.slots[o.key]);
   }
+  const ETA_CHOICES = ["5", "10", "15"];
+  const ETA_DEFAULT = "10";
+  function etaOf(o) {
+    const v = o && st.slots[o.key];
+    return ETA_CHOICES.includes(String(v)) ? String(v) : ETA_DEFAULT;
+  }
   function claimBarHtml(o) {
-    const all = allLiveOrders();
-    const dist = driverDistKm(o);
-    const info = ClaimRules.placeKeyword(o, all);
-    const booked = ClaimRules.isBooked(o);
-    const phrase = compliantPhrase(o);
-    const cur = phrase.slice(phrase.lastIndexOf(" ") + 1);
-    const auto = ClaimRules.defaultSlot(o, dist);
-    const slots = ClaimRules.SLOTS.map(v => {
-      const off = !booked && v === "準"; // 即時單沒有指定時間，不喊「準」
-      return '<button type="button" class="dl-slot' + (v === cur ? " on" : "") + '" data-slot="' + v + '" data-slotkey="' + esc(o.key) + '"' +
-        (off ? " disabled" : "") + ' aria-pressed="' + (v === cur) + '">' + v + '</button>';
-    }).join("");
-    let why;
-    if (info.multi && info.mode === "road") why = "同區 " + info.districtCount + " 筆・改喊路名";
-    else if (info.hotel) why = "旅館單・不喊房號";
-    else if (booked) why = "預約單・預設喊準";
-    else if (dist != null) why = "依距離估・5 的倍數";
-    else why = "未定位・以 10 為基準";
-    if (st.slots[o.key] && st.slots[o.key] !== auto) why = "已手動改成 " + cur;
-    return '<div class="dl-claimbar">' +
-        '<div class="dl-claimtop"><span class="dl-slots" role="group" aria-label="喊單時間">' + slots + '</span>' +
-        '<span class="dl-why">' + esc(why) + '</span></div>' +
-        '<button type="button" class="dl-claim dl-claim2" data-claim="' + esc(o.key) + '">複製「<b>' + esc(phrase) + '</b>」開 LINE</button>' +
+    const cur = etaOf(o);
+    const slots = ETA_CHOICES.map(v =>
+      '<button type="button" class="dl-slot dl-eta' + (v === cur ? " on" : "") + '" data-slot="' + v + '" data-slotkey="' + esc(o.key) + '"' +
+        ' aria-pressed="' + (v === cur) + '">' + v + '<small>分</small></button>').join("");
+    return '<div class="dl-claimbar dl-dmbar">' +
+        '<div class="dl-claimtop"><span class="dl-etalabel">幾分鐘到</span>' +
+        '<span class="dl-slots" role="group" aria-label="幾分鐘到">' + slots + '</span></div>' +
+        '<button type="button" class="dl-claim dl-claim2" data-claim="' + esc(o.key) + '">複製私訊接單文字・開 LINE</button>' +
         flowHtml(o) +
       '</div>';
   }
@@ -866,7 +894,7 @@
     if (!match(stillLive, st.filter)) { st.open.delete(st.selectedKey); st.selectedKey = null; }
   }
 
-  function isBookedOrder(o) { return !!(o.time || o.kind === "預約單"); }
+  function isBookedOrder(o) { return o.kind ? o.kind === "預約單" : !!o.time; }
 
   function pinSig(o) {
     let sb; try { sb = ClaimRules.signboardLabel(o); } catch (_) { sb = { main: "上車點" }; }
@@ -1299,31 +1327,52 @@
     } catch (_) {}
   }
   function openLine(text) { wakeLineApp(); }
-  // 接單文案：「@車隊名 時間 上車 → 下車 我接」，讓原 PO 車隊一眼看懂是在接哪張單
+  // 接單文案（2026-12-23 預覽）：私訊派單車隊用
+  //   「MW 您好，在北區自由聯盟看到這張單，我要接單（約 10 分鐘到）：」＋客人／時間／上車／下車
   function cleanPlace(v) {
     return String(v || "").replace(/^(?:上車?|下車?|上🚘|下🚘|起點|終點)?\s*[:：]\s*/, "").replace(/^[\/／\s]+/, "").trim();
   }
   function claimFleetName(o) {
-    const name = String(o.fleet_name || o.fleet || "").trim();
-    if (!name || /^車隊\s*[#＃]/.test(name)) return "";  // 匿名代碼不放
-    return "@" + name;
+    const name = fleetDisplayName(o);
+    if (isAnonFleet(name)) return "";  // 匿名代碼不放
+    return name;
   }
   function claimTime(o) {
-    const booked = o.kind === "預約單" || !!o.time;
-    if (booked && o.time) return String(o.time).trim();
-    if (booked && o.time_word && o.time_word !== "現在") return String(o.time_word).trim();
+    if (o.time) return String(o.time).trim();
+    if (o.time_word && o.time_word !== "現在") return String(o.time_word).trim();
     return "即時";
   }
-  function buildLineClaimText(order) {
+  const DEFAULT_GROUP = "北區自由聯盟";
+  function sourceGroupOf(o) {
+    const g = String((o && o.source_group) || "").trim();
+    if (g) return g;
+    if (o && /北區自由聯盟/.test(String(o.raw_text || ""))) return "北區自由聯盟";
+    return DEFAULT_GROUP;
+  }
+  function buildLineClaimText(order, eta) {
     const o = order || {};
+    const e = ETA_CHOICES.includes(String(eta)) ? String(eta) : etaOf(o);
+    const fleet = claimFleetName(o);
+    const head = (fleet ? fleet + " " : "") + "您好，在" + sourceGroupOf(o) + "看到這張單，我要接單（約 " + e + " 分鐘到）：";
+    const lines = [head];
+    const cust = customerNameOf(o);
+    if (cust) lines.push("客人：" + cust);
+    lines.push("時間：" + claimTime(o));
     const pick = cleanPlace(o.pickup), drop = cleanPlace(o.dropoff);
-    let route;
-    if (pick && drop) route = pick + " → " + drop;
-    else if (pick) route = pick;
-    else if (drop) route = "→ " + drop;
-    else route = String(o.claim_text || o.raw_text || "").replace(/\s+/g, " ").trim();
-    const parts = [claimFleetName(o), claimTime(o), route, "我接"].filter(Boolean);
-    return parts.join(" ");
+    if (pick) lines.push("上車：" + pick);
+    if (drop) lines.push("下車：" + drop);
+    return lines.join("\n");
+  }
+  // 私訊用名片：照鳳凰範本，不加分隔線
+  function buildDmCardText(c) {
+    const title = String(c.title || "").trim() || defaultCardTitle();
+    const rows = [title];
+    [["no", "編號"], ["driver", "司機"], ["model", "車型"], ["plate", "車牌"], ["color", "顏色"]].forEach(([k, label]) => {
+      const v = String(c[k] || "").trim();
+      if (v) rows.push(label + "：" + v);
+    });
+    rows.push("非常感謝您的搭乘");
+    return rows.join("\n");
   }
   function shortForToast(text, max) {
     const chars = Array.from(text);
@@ -1332,19 +1381,19 @@
   // 名片是否填妥：司機稱呼、車型、車牌、顏色都要有
   function cardComplete(c) { return ["driver", "model", "plate", "color"].every(k => String(c[k] || "").trim()); }
   // 晋偉選擇：喊單跟司機名片合在一起，一鍵一次貼出
-  function combineClaimAndCard(phrase, c) { return phrase + "\n\n" + buildCardText(c); }
+  function combineClaimAndCard(phrase, c) { return phrase + "\n\n" + buildDmCardText(c); }
   window.__dlCombinedClaimText = (key) => {
     const o = st.live && st.live.orders.find(x => x.key === key);
     if (!o) return null;
-    const phrase = o.status === "已消失" ? buildLineClaimText(o) : compliantPhrase(o);
+    const phrase = buildLineClaimText(o);
     const c = loadCard();
     return cardComplete(c) ? combineClaimAndCard(phrase, c) : phrase;
   };
   function claim(btn) {
     const o = st.live && st.live.orders.find(x => x.key === btn.dataset.claim);
     if (!o) return;
-    const phrase = o.status === "已消失" ? buildLineClaimText(o) : compliantPhrase(o);
-    if (!phrase || phrase === "即時 我接") return;
+    const phrase = buildLineClaimText(o);
+    if (!phrase) return;
     const c = loadCard();
     const withCard = cardComplete(c);
     const text = withCard ? combineClaimAndCard(phrase, c) : phrase;
@@ -1353,11 +1402,11 @@
       if (window.DriverCard) DriverCard.hideNudge();
       btn.classList.add("dl-claimed");
       const old = btn.innerHTML;
-      btn.innerHTML = '✅ 已複製，開 LINE 貼到群組';
+      btn.innerHTML = '✅ 已複製，開 LINE 貼給派單車隊';
       setTimeout(() => { btn.innerHTML = old; btn.classList.remove("dl-claimed"); }, 4000);
-      toast(ok ? "✅ 已複製喊單＋名片，進 LINE 選群組貼上" : "已開 LINE；若沒複製成功，請長按手動複製", 3600);
+      toast(ok ? "✅ 已複製私訊接單文字＋名片，到 LINE 貼給派單車隊" : "已開 LINE；若沒複製成功，請長按手動複製", 3600);
     } else {
-      toast(ok ? "✅ 已複製「" + shortForToast(phrase, 30) + "」，進 LINE 選群組貼上" : "已開 LINE；若沒複製成功，請長按手動複製", 3600);
+      toast(ok ? "✅ 已複製「" + shortForToast(phrase.split("\n")[0], 30) + "」，到 LINE 貼給派單車隊" : "已開 LINE；若沒複製成功，請長按手動複製", 3600);
       if (window.DriverCard) DriverCard.showNudge();
     }
     wakeLineApp();
@@ -1458,6 +1507,7 @@
 
   // 測試用：讀取目前排序（不含司機座標）
   window.__dlClaimText = buildLineClaimText;  // 測試用
+  window.__dlEtaOf = (key) => { const o = st.live && st.live.orders.find(x => x.key === key); return o ? etaOf(o) : null; };
   window.__dlCompliantPhrase = (key) => { const o = st.live && st.live.orders.find(x => x.key === key); return o ? compliantPhrase(o) : null; };
   window.__dlSplitDebug = () => ({
     located: !!loc.pos, status: loc.status, sort: st.sort, selectedKey: st.selectedKey,
