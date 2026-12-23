@@ -442,9 +442,12 @@
   }
   function saveCard(c) { try { localStorage.setItem(CARD_LS, JSON.stringify(c)); return true; } catch (_) { return false; } }
   function cardFilled(c) { return ["no", "driver", "model", "plate", "color"].some(k => String(c[k] || "").trim()); }
+  function defaultCardTitle() {
+    return window.DriverCard ? DriverCard.defaultTitle() : "🕊️鳳凰。駕駛🕊️";
+  }
   function buildCardText(c) {
-    const title = String(c.title || "").trim() || "🕊️鳳凰。駕駛🕊️";
-    const line = "━━━━━━━━━━━";
+    const title = String(c.title || "").trim() || defaultCardTitle();
+    const line = "————————————";
     return [title, line,
       "編號：" + String(c.no || "").trim(),
       "司機：" + String(c.driver || "").trim(),
@@ -463,7 +466,7 @@
     return '<div class="dl-cardform" data-cardform="' + k + '">' +
       CARD_FIELDS.map(([f, label, ph]) =>
         '<label class="dl-cf' + (f === "title" ? " wide" : "") + '"><span>' + label + '</span>' +
-        '<input type="text" data-cf="' + f + '" value="' + esc(c[f] || "") + '" placeholder="' + esc(ph) + '" autocomplete="off" maxlength="30"></label>').join("") +
+        '<input type="text" data-cf="' + f + '" value="' + esc(c[f] || "") + '" placeholder="' + esc(f === "title" ? defaultCardTitle() : ph) + '" autocomplete="off" maxlength="30"></label>').join("") +
       '<div class="dl-cfacts"><button type="button" class="dl-cfbtn" data-cardcancel="' + k + '">取消</button>' +
       '<button type="button" class="dl-cfbtn primary" data-cardsave="' + k + '">儲存名片</button></div>' +
       '<div class="dl-cfprev">' + esc(buildCardText(c)).replace(/\n/g, "<br>") + '</div>' +
@@ -550,7 +553,7 @@
     if (cs) {
       const box = cs.closest(".dl-cardform");
       const c = readCardForm(box);
-      saveCard(c);
+      if (window.DriverCard) DriverCard.saveCard(c); else saveCard(c);
       st.cardEdit.delete(cs.dataset.cardsave);
       rerenderKeepScroll(cs);
       if (cardFilled(c)) {
@@ -1055,14 +1058,39 @@
     const chars = Array.from(text);
     return chars.length > max ? chars.slice(0, max - 1).join("") + "…" : text;
   }
+  // 名片是否填妥：司機稱呼、車型、車牌、顏色都要有
+  function cardComplete(c) { return ["driver", "model", "plate", "color"].every(k => String(c[k] || "").trim()); }
+  // 晋偉選擇：喊單跟司機名片合在一起，一鍵一次貼出
+  function combineClaimAndCard(phrase, c) { return phrase + "\n\n" + buildCardText(c); }
+  window.__dlCombinedClaimText = (key) => {
+    const o = st.live && st.live.orders.find(x => x.key === key);
+    if (!o) return null;
+    const phrase = o.status === "已消失" ? buildLineClaimText(o) : compliantPhrase(o);
+    const c = loadCard();
+    return cardComplete(c) ? combineClaimAndCard(phrase, c) : phrase;
+  };
   async function claim(btn) {
     const o = st.live && st.live.orders.find(x => x.key === btn.dataset.claim);
     if (!o) return;
-    const text = o.status === "已消失" ? buildLineClaimText(o) : compliantPhrase(o);
-    if (!text || text === "即時 我接") return;
+    const phrase = o.status === "已消失" ? buildLineClaimText(o) : compliantPhrase(o);
+    if (!phrase || phrase === "即時 我接") return;
+    const c = loadCard();
+    const withCard = cardComplete(c);
+    const text = withCard ? combineClaimAndCard(phrase, c) : phrase;
     const ok = await copyText(text);
-    if (ok) toast("已複製「" + shortForToast(text, 30) + "」，開啟 LINE 選群組中...");
-    else toast("開啟 LINE 選群組中...");
+    if (withCard) {
+      if (window.DriverCard) DriverCard.hideNudge();
+      btn.classList.add("dl-claimed");
+      const old = btn.innerHTML;
+      btn.innerHTML = '✅ 已複製喊單＋名片「<b>' + esc(phrase) + '</b>」';
+      setTimeout(() => { btn.innerHTML = old; btn.classList.remove("dl-claimed"); }, 4000);
+      if (ok) toast("已複製喊單＋名片，開啟 LINE 選群組中...");
+      else toast("開啟 LINE 選群組中...");
+    } else {
+      if (ok) toast("已複製「" + shortForToast(phrase, 30) + "」，開啟 LINE 選群組中...");
+      else toast("開啟 LINE 選群組中...");
+      if (window.DriverCard) DriverCard.showNudge();
+    }
     setTimeout(() => openLine(text), 180);
   }
 

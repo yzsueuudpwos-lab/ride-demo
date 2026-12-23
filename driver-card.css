@@ -1,0 +1,40 @@
+/* 新增：司機登入／首次加入分頁＋名片編輯 */
+.dg-seg{position:relative;display:flex;padding:4px;border-radius:14px;background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.18);margin:0 0 14px}
+.dg-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:11px;background:rgba(241,245,249,.92);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.dg-seg[data-mode="join"] .dg-thumb{transform:translateX(100%)}
+.dg-seg button{position:relative;flex:1;min-height:42px;border-radius:11px;font-size:15px;font-weight:800;color:var(--text-sub);background:none;border:0;cursor:pointer;transition:color .2s}
+.dg-seg button.on{color:#0b1120}
+.dg-lead{margin:0 0 14px;color:var(--text-sub);font-size:14.5px;line-height:1.55}
+.dg-lead strong{color:var(--text)}
+.dg-hint{margin:12px 0 0;font-size:13px;color:var(--text-muted)}
+.dg-err{margin:10px 0 0;font-size:14px;color:#fda4af;font-weight:700}
+.dcard-bar{display:flex;justify-content:flex-end;max-width:1320px;margin:0 auto;padding:0 12px 4px}
+.dcard-editbtn{min-height:34px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:800;color:#e2e8f0;background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.26);cursor:pointer;transition:transform .12s}
+.dcard-editbtn:active{transform:scale(.96)}
+.dcard-backdrop{position:fixed;inset:0;z-index:1200;background:rgba(2,6,23,.55);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .2s}
+.dcard-backdrop.open{opacity:1}
+.dcard-sheet{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:#0f172a;border:1px solid rgba(148,163,184,.22);border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));color:#f1f5f9;transform:scale(.6);opacity:0;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s}
+.dcard-backdrop.open .dcard-sheet{transform:scale(1);opacity:1}
+.dcard-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.dcard-sheet-head h3{margin:0;font-size:18px}
+.dcard-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.dcard-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:#94a3b8}
+.dcard-f.wide{grid-column:1 / -1}
+.dcard-f input{height:42px;padding:0 11px;border-radius:11px;background:rgba(15,23,42,.8);border:1px solid rgba(148,163,184,.3);color:#f1f5f9;font-size:16px;font-weight:600}
+.dcard-f input:focus{outline:none;border-color:#cbd5e1}
+.dcard-prev{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(148,163,184,.08);color:#cbd5e1;font-size:13px;line-height:1.55;white-space:pre-line}
+.dcard-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.dcard-nudge{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:1100;display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-radius:16px;background:#0f172a;border:1px solid rgba(148,163,184,.3);color:#f1f5f9;font-size:13.5px;font-weight:700;box-shadow:0 12px 32px rgba(0,0,0,.5);opacity:0;transform:translateY(14px);transition:opacity .22s,transform .3s cubic-bezier(.2,.8,.2,1)}
+.dcard-nudge.show{opacity:1;transform:none}
+.dcard-nudge span{flex:1;line-height:1.4}
+.dcard-nudge button{min-height:36px;padding:0 12px;border-radius:999px;font-weight:800;font-size:13px;cursor:pointer}
+#dlCardNudgeBtn{background:#f1f5f9;color:#0b1120;border:0;white-space:nowrap}
+.dcard-nudge-x{background:none;border:0;color:#94a3b8;padding:0 6px!important}
+@media (prefers-reduced-motion: reduce){.dg-thumb,.dcard-sheet,.dcard-backdrop,.dcard-nudge{transition:none}}
+/* 手機上首次加入表單改兩欄，一屏看得到全部分頁與欄位 */
+@media (max-width: 560px){
+  #driverRegisterForm.form-grid{grid-template-columns:1fr 1fr;gap:9px}
+  #driverRegisterForm .field.full{grid-column:1 / -1}
+  #driverJoinBox .dg-lead{font-size:13.5px;margin-bottom:10px}
+  #driverGateScreen .gate-card{padding-top:16px;padding-bottom:16px}
+}

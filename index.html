@@ -8,8 +8,9 @@
   <meta name="robots" content="noindex">
   <title>LINE 車隊專屬即時派單系統｜現在免費自助開通</title>
   <meta name="description" content="免裝 App，手機點開即用。30 秒免費建立你的車隊，取得專屬群主派單連結與司機申請連結。">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="style.css?v=20261223b">
+  <link rel="stylesheet" href="styles.css?v=20261223b">
+  <link rel="stylesheet" href="fleet-auth.css?v=20261223b">
   <script>
     // 舊連結相容：?role=driver / dispatch / admin 立即轉到 v2.1 獨立頁面（100% 保留）
     (function () {
@@ -33,7 +34,8 @@
       </div>
     </div>
     <div class="nav-actions">
-      <a class="btn btn-primary btn-sm" href="#signupForm">免費開通</a>
+      <button type="button" class="btn btn-ghost btn-sm nav-login-btn" id="navLoginBtn">登入車隊</button>
+      <a class="btn btn-primary btn-sm" href="#signupForm" id="navSignupBtn">免費開通</a>
     </div>
   </header>
 
@@ -43,6 +45,8 @@
       <div class="result-badge">🎉</div>
       <h2>車隊已開通！請馬上存好這兩個專屬連結</h2>
       <p class="result-sub" id="resultFleetName"></p>
+
+      <div class="result-enter"><a class="btn btn-sky" id="btnResultDriver" href="#">🚕 進入司機端</a><button type="button" class="btn btn-primary" id="btnResultDispatch">📋 進入派車端</button></div>
 
       <div class="result-link-card owner">
         <div class="result-link-head"><span class="result-num">1</span><b>📋 車隊群主派單頁</b></div>
@@ -71,7 +75,13 @@
 
     <!-- 介紹 + 申請表 -->
     <div id="signupIntro">
-      <section class="signup-hero">
+      <div class="home-seg" id="homeSeg" data-mode="login" role="tablist" aria-label="登入或建立車隊">
+  <div class="home-seg-thumb" aria-hidden="true"></div>
+  <button type="button" role="tab" id="segLogin" data-mode="login" class="on" aria-selected="true">🔑 登入我的車隊</button>
+  <button type="button" role="tab" id="segCreate" data-mode="create" aria-selected="false">✨ 免費建立新車隊</button>
+  </div>
+
+      <section class="signup-hero" id="signupHero">
         <span class="hero-pill">🟢 現在免費・不用綁卡</span>
         <h1>LINE 車隊專屬即時派單系統<br><span class="hero-accent">現在免費自助開通</span></h1>
         <p class="hero-sub">車隊群主自己填表，30 秒就拿到專屬的「群主派單連結」和「司機申請連結」，馬上開始用。</p>
@@ -86,7 +96,28 @@
         <a class="btn btn-sky guide-link-btn" href="./guide.html">🎬 先看 1 分鐘操作教學影片</a>
       </div>
 
-      <section class="signup-card" aria-labelledby="signupTitle">
+
+
+      <section class="login-card" id="loginCard" aria-labelledby="loginTitle">
+        <h2 id="loginTitle">🔑 登入我的車隊</h2>
+        <div class="recent-box" id="recentBox" hidden>
+          <p class="recent-title">最近登入的車隊（這支手機記得，點一下就能進去）</p>
+          <div id="recentList"></div>
+        </div>
+        <div class="login-divider" id="loginDivider" hidden><span>或輸入資料登入</span></div>
+        <p class="login-hint">輸入<b>車隊代碼</b>（例如 flt_xxxxxx），或<b>申請車隊時填的聯絡電話／LINE ID</b>。</p>
+        <form id="loginForm" class="signup-form" novalidate>
+          <div class="field full">
+            <label for="loginQuery">車隊代碼 或 聯絡電話／LINE ID</label>
+            <input id="loginQuery" type="text" maxlength="60" placeholder="例：flt_b6bzj6 或 0912-345-678" autocomplete="off" autocapitalize="off">
+          </div>
+          <p class="signup-error" id="loginError" hidden></p>
+          <button type="submit" class="btn btn-primary btn-lg signup-submit" id="btnLoginFind">查找我的車隊</button>
+        </form>
+        <div class="found-list" id="foundList" aria-live="polite"></div>
+      </section>
+
+      <section class="signup-card" aria-labelledby="signupTitle" id="signupCard" hidden>
         <h2 id="signupTitle">⏱️ 30 秒免費建立我的車隊</h2>
         <form id="signupForm" class="signup-form" novalidate>
           <div class="field full">
@@ -149,9 +180,11 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="sync-store.js"></script>
-  <script src="shared.js"></script>
-  <script src="signup.js"></script>
-  <script src="shared-wish.js" defer></script>
+  <script src="sync-store.js?v=20261223b"></script>
+  <script src="shared.js?v=20261223b"></script>
+  <script src="fleet-auth.js?v=20261223b"></script>
+  <script src="signup.js?v=20261223b"></script>
+  <script src="fleet-login.js?v=20261223b"></script>
+  <script src="shared-wish.js?v=20261223b" defer></script>
 </body>
 </html>

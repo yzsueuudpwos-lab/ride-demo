@@ -341,9 +341,11 @@
       e.preventDefault();
       const name = $("regName").value.trim();
       const plate = $("regPlate").value.trim();
-      const phoneLast4 = $("regPhone4").value.trim();
-      if (!name || !plate || !/^\d{4}$/.test(phoneLast4)) {
-        S.showToast("請填寫司機暱稱、車牌與 4 位數手機後四碼");
+      // 首次加入改填完整手機號碼，後四碼由手機號碼取得（原本申請／審核流程不變）
+      const phoneFull = ($("regPhone") ? $("regPhone").value : ($("regPhone4") ? $("regPhone4").value : "")).replace(/[^\d]/g, "").replace(/^886/, "0");
+      const phoneLast4 = /^09\d{8}$/.test(phoneFull) ? phoneFull.slice(-4) : (/^\d{4}$/.test(phoneFull) ? phoneFull : "");
+      if (!name || !plate || !phoneLast4) {
+        S.showToast("請填寫司機稱呼、車牌與正確的手機號碼（09 開頭 10 碼）");
         return;
       }
       const btn = $("btnSubmitDriverReg");
@@ -351,6 +353,11 @@
       try {
         const rec = await store.registerDriver(state.fleetId, { name, plate, phoneLast4 });
         S.saveStoredDriverId(state.fleetId, rec.id);
+        // 名片資料（編號、車型、顏色、抬頭、手機）一併寫入這位司機的雲端資料
+        if (window.DriverCard && DriverCard.saveProfileAfterRegister) {
+          try { await DriverCard.saveProfileAfterRegister(rec, { name, plate, phone: phoneFull, phoneLast4 }); }
+          catch (e) { console.warn("driver profile save failed:", e && e.code); }
+        }
         if (rec.status === "approved") {
           S.playChime("claim");
           S.showToast("✅ 已認出您是本車隊核准過的司機，直接進入接單畫面");

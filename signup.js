@@ -58,6 +58,12 @@
       try {
         const fleet = await S.registerSelfServeFleet({ name, region, ownerName, contact });
         S.saveSelfSignup(fleet);
+        try { sessionStorage.setItem("ride_just_created", fleet.id); } catch (_) {}
+        if (window.FleetAuth) {
+          FleetAuth.rememberRecent(fleet, "dispatch");
+          FleetAuth.grant(fleet, { via: "owner" }); // 剛開通的群主在這支手機直接有派車權限
+          const rd = $("btnResultDriver"); if (rd) rd.href = FleetAuth.driverHref(fleet.id);
+        }
         showResult(fleet, false);
         S.vibrate([12, 50, 16]);
         S.playChime("claim");

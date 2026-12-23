@@ -11,9 +11,11 @@
   <title>司機接單｜多車隊即時派單系統 v2.1</title>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="driver-live.css?v=20261223a">
+  <link rel="stylesheet" href="style.css?v=20261223b">
+  <link rel="stylesheet" href="styles.css?v=20261223b">
+  <link rel="stylesheet" href="driver-live.css?v=20261223b">
+  <link rel="stylesheet" href="fleet-auth.css?v=20261223b">
+  <link rel="stylesheet" href="driver-card.css?v=20261223b">
 </head>
 <body class="page-driver">
   <header class="navbar simple-navbar">
@@ -37,6 +39,7 @@
       <button type="button" role="tab" data-dtab="live" aria-selected="false">📡 即時活單<span class="dtab-n" id="dtabLiveN" hidden></span></button>
     </div>
   </nav>
+  <div class="dcard-bar" id="driverCardBar"><button type="button" class="dcard-editbtn" id="btnEditDriverCard">🪪 編輯名片／資料</button></div>
 
   <main id="driverLiveShell" class="dl-shell" hidden aria-label="即時活單">
     <div class="dl-topbar">
@@ -100,27 +103,71 @@
       </div>
 
       <div id="gateFormBox">
-        <p style="margin:0 0 14px; color:var(--text-sub); font-size:15px;">
-          司機申請加入車隊：請填寫您的資料送出申請，群主按「通過」後，這支手機會立刻自動解鎖進入接單畫面。之後每次開啟都會自動記住您。
-        </p>
-        <form id="driverRegisterForm" class="form-grid" novalidate>
-          <div class="field full">
-            <label for="regName">司機暱稱 *</label>
-            <input id="regName" type="text" required placeholder="例如：林小豪" autocomplete="nickname">
-          </div>
-          <div class="field">
-            <label for="regPlate">車牌號碼 *</label>
-            <input id="regPlate" type="text" required placeholder="例如：TDE-9988" autocapitalize="characters">
-          </div>
-          <div class="field">
-            <label for="regPhone4">手機後四碼 *</label>
-            <input id="regPhone4" type="tel" inputmode="numeric" maxlength="4" required placeholder="例如：5678">
-          </div>
-          <div class="field full" style="margin-top:4px;">
-            <button type="submit" class="btn btn-primary btn-lg" id="btnSubmitDriverReg">📝 送出加入申請</button>
-          </div>
-        </form>
-        <p style="margin:12px 0 0; font-size:13px; color:var(--text-muted);">換新手機的司機：填寫和之前一樣的車牌與手機後四碼，已核准的會直接進入接單畫面。</p>
+        <!-- 新增：司機登入｜首次加入 分頁 -->
+        <div class="dg-seg" id="driverGateSeg" data-mode="login" role="tablist" aria-label="司機登入或首次加入">
+          <span class="dg-thumb" aria-hidden="true"></span>
+          <button type="button" role="tab" data-dgate="login" class="on" aria-selected="true">🔑 司機登入</button>
+          <button type="button" role="tab" data-dgate="join" aria-selected="false">📝 首次加入</button>
+        </div>
+
+        <div id="driverLoginBox">
+          <p class="dg-lead">已經是本車隊司機？輸入<strong>車牌或司機編號</strong>，再加上<strong>手機後四碼</strong>，就能直接登入，並自動帶回你原本存好的名片。不用記密碼。</p>
+          <form id="driverLoginForm" class="form-grid" novalidate>
+            <div class="field">
+              <label for="loginDriverQuery">車牌或司機編號 *</label>
+              <input id="loginDriverQuery" type="text" placeholder="例如：8073 或 416" autocomplete="off" autocapitalize="characters" maxlength="30">
+            </div>
+            <div class="field">
+              <label for="loginDriverPhone4">手機後四碼 *</label>
+              <input id="loginDriverPhone4" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="例如：5678" autocomplete="off">
+            </div>
+            <div class="field full" style="margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-lg" id="btnDriverLogin">🔑 登入我的司機帳號</button>
+            </div>
+          </form>
+          <p id="driverLoginError" class="dg-err" hidden role="status"></p>
+          <p class="dg-hint">第一次來的司機請點上方「首次加入」。</p>
+        </div>
+
+        <div id="driverJoinBox" hidden>
+          <p class="dg-lead">
+            第一次加入車隊：填好下面資料送出，名片會一起存好，之後「一鍵複製開 LINE」會自動把喊單和你的名片一起貼出。群主按「通過」後，這支手機會自動解鎖進入接單畫面。
+          </p>
+          <form id="driverRegisterForm" class="form-grid" novalidate>
+            <div class="field">
+              <label for="regName">司機稱呼 *</label>
+              <input id="regName" type="text" required placeholder="例如：五🌟好評" autocomplete="nickname" maxlength="30">
+            </div>
+            <div class="field">
+              <label for="regNo">編號</label>
+              <input id="regNo" type="text" placeholder="例如：416" maxlength="30" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="regModel">車型</label>
+              <input id="regModel" type="text" placeholder="例如：頭又大CC" maxlength="30" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="regPlate">車牌 *</label>
+              <input id="regPlate" type="text" required placeholder="例如：8073" autocapitalize="characters" maxlength="30">
+            </div>
+            <div class="field">
+              <label for="regColor">顏色</label>
+              <input id="regColor" type="text" placeholder="例如：白" maxlength="30" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="regPhone">手機號碼 *</label>
+              <input id="regPhone" type="tel" inputmode="numeric" maxlength="12" required placeholder="例如：0912345678" autocomplete="tel">
+            </div>
+            <div class="field full">
+              <label for="regTitle">名片抬頭（可不填，預設用車隊名稱）</label>
+              <input id="regTitle" type="text" placeholder="🕊️車隊名。駕駛🕊️" maxlength="30" autocomplete="off">
+            </div>
+            <div class="field full" style="margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-lg" id="btnSubmitDriverReg">📝 送出加入並儲存名片</button>
+            </div>
+          </form>
+          <p class="dg-hint">已經加入過的司機：點上方「司機登入」，用車牌或編號＋手機後四碼就能回來。</p>
+        </div>
       </div>
 
       <div id="gatePendingBox" class="gate-status-box waiting" hidden>
@@ -217,17 +264,37 @@
     <button type="button" class="rw-foot-link" data-ride-wish>💬 許願／建議・合作洽談</button>
   </footer>
 
+  <!-- 新增：編輯司機名片 -->
+  <div class="dcard-backdrop" id="driverCardModal" hidden>
+    <div class="dcard-sheet" role="dialog" aria-modal="true" aria-labelledby="driverCardModalTitle">
+      <div class="dcard-sheet-head">
+        <h3 id="driverCardModalTitle">🪪 編輯名片／資料</h3>
+        <button type="button" class="icon-btn" id="btnCloseDriverCard" aria-label="關閉">✕</button>
+      </div>
+      <p class="dg-lead" style="margin-top:0;">這份名片和即時活單的「名片」是同一份，改一次兩邊都會更新。</p>
+      <div class="dcard-grid" id="driverCardEditGrid"></div>
+      <div class="dcard-prev" id="driverCardEditPrev"></div>
+      <div class="dcard-acts">
+        <button type="button" class="btn btn-ghost" id="btnCancelDriverCard">取消</button>
+        <button type="button" class="btn btn-primary" id="btnSaveDriverCard">儲存名片</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="map-adapter.js"></script>
-  <script src="sync-store.js"></script>
-  <script src="shared.js"></script>
-  <script src="driver.js"></script>
-  <script src="claim-rules.js?v=20261223a"></script>
-  <script src="driver-live.js?v=20261223a"></script>
-  <script src="shared-wish.js" defer></script>
+  <script src="map-adapter.js?v=20261223b"></script>
+  <script src="sync-store.js?v=20261223b"></script>
+  <script src="shared.js?v=20261223b"></script>
+  <script src="fleet-auth.js?v=20261223b"></script>
+  <script>FleetAuth.mountDriverSwitch();</script>
+  <script src="driver.js?v=20261223b"></script>
+  <script src="driver-card.js?v=20261223b"></script>
+  <script src="claim-rules.js?v=20261223b"></script>
+  <script src="driver-live.js?v=20261223b"></script>
+  <script src="shared-wish.js?v=20261223b" defer></script>
 </body>
 </html>

@@ -1,0 +1,104 @@
+/* 正式：車隊登入＋司機／派車切換＋派車權限（沿用既有深色配色） */
+.fa-navbtn {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  min-height: 38px; padding: 6px 12px; border-radius: 999px;
+  font: 700 14px/1.2 -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
+  color: var(--text); background: var(--card-hover); border: 1px solid var(--border);
+  cursor: pointer; transition: transform .12s var(--smooth), background .2s;
+}
+.fa-navbtn:active { transform: scale(.95); }
+.fa-navbtn-lock { color: var(--text-sub); }
+.page-driver .nav-actions, .page-fleet .nav-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.page-fleet .sync-pill { order: 9; }
+@media (max-width: 430px) {
+  .page-fleet .simple-navbar { flex-wrap: wrap; row-gap: 8px; }
+  .page-fleet .nav-actions { width: 100%; justify-content: flex-start; }
+  .page-driver .brand-text small { display: none; }
+}
+
+/* 彈窗 */
+.fa-backdrop {
+  position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(2, 6, 23, 0); transition: background .32s var(--smooth);
+}
+.fa-backdrop[hidden] { display: none; }
+.fa-backdrop.show { background: rgba(2, 6, 23, .62); }
+.fa-sheet {
+  width: 100%; max-width: 400px; max-height: calc(100vh - 32px); overflow: auto;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.55); padding: 22px 20px 18px;
+  opacity: 0; transform: scale(.86); transition: opacity .32s var(--smooth), transform .32s var(--smooth);
+}
+.fa-backdrop.show .fa-sheet { opacity: 1; transform: scale(1); }
+.fa-backdrop:not(.show) .fa-sheet { transition-duration: .15s; }
+.fa-sheet-inner { display: flex; flex-direction: column; gap: 10px; }
+.fa-ico { font-size: 34px; text-align: center; }
+.fa-sheet h3 { margin: 0; font-size: 21px; text-align: center; }
+.fa-sub { margin: 0 0 4px; color: var(--text-sub); font-size: 15px; line-height: 1.6; text-align: center; }
+.fa-label { font-size: 14px; font-weight: 700; color: var(--text-sub); margin-top: 2px; }
+.fa-input, .fa-pin {
+  width: 100%; min-height: 52px; padding: 10px 14px; border-radius: 14px; box-sizing: border-box;
+  font-size: 18px; color: var(--text); background: var(--bg); border: 1px solid var(--border);
+}
+.fa-pin { text-align: center; font-size: 26px; letter-spacing: .35em; font-weight: 700; }
+.fa-input:focus, .fa-pin:focus { outline: none; border-color: var(--border-strong); }
+.fa-err { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--rose-bg); color: #fda4af; font-size: 15px; font-weight: 700; text-align: center; }
+.fa-full { width: 100%; justify-content: center; min-height: 50px; }
+.fa-help { margin: 2px 0 0; color: var(--text-muted); font-size: 13px; text-align: center; line-height: 1.5; }
+@keyframes faShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+.fa-shake { animation: faShake .28s ease; }
+@media (prefers-reduced-motion: reduce) { .fa-sheet, .fa-backdrop { transition: none; } .fa-shake { animation: none; } }
+
+/* 派車端閘門 */
+body.fa-dispatch-locked > main:not(#faFleetGate), body.fa-dispatch-locked > footer, body.fa-dispatch-locked > .sub-tabs { display: none !important; }
+.fa-gate-card { display: flex; flex-direction: column; gap: 12px; align-items: stretch; text-align: center; }
+.fa-gate-card h2 { margin: 0; }
+.fa-gate-card p { margin: 0 0 4px; color: var(--text-sub); font-size: 15px; line-height: 1.6; }
+
+/* 首頁：登入／建立 分段切換 */
+.home-seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: var(--bg-elev); border: 1px solid var(--border); }
+.home-seg-thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: var(--card-hover); border: 1px solid var(--border-strong); transition: transform .3s var(--smooth); }
+.home-seg[data-mode="create"] .home-seg-thumb { transform: translateX(100%); }
+.home-seg button { position: relative; z-index: 1; min-height: 48px; border: 0; background: transparent; color: var(--text-sub); font-size: 16px; font-weight: 800; border-radius: 999px; cursor: pointer; }
+.home-seg button.on { color: var(--text); }
+.nav-login-btn { min-height: 36px; }
+
+.login-card { padding: 20px 18px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px; }
+.login-card h2 { margin: 0; font-size: 20px; }
+.login-card .field label { font-size: 15px; font-weight: 700; }
+.login-card .field input { font-size: 17px; min-height: 50px; }
+.login-hint { margin: 0; color: var(--text-sub); font-size: 14px; line-height: 1.6; }
+.recent-box { display: flex; flex-direction: column; gap: 10px; }
+.recent-title { font-size: 14px; font-weight: 800; color: var(--text-sub); margin: 0; }
+.recent-card { padding: 14px; border-radius: 16px; background: var(--bg-elev); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.recent-card .rc-name { font-size: 18px; font-weight: 800; }
+.recent-card .rc-meta { font-size: 13px; color: var(--text-muted); }
+.recent-card .rc-btns, .found-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.recent-card .btn, .found-btns .btn { justify-content: center; min-height: 46px; }
+.rc-forget { align-self: flex-end; background: none; border: 0; color: var(--text-muted); font-size: 13px; cursor: pointer; padding: 2px 4px; }
+.login-divider { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; }
+.login-divider::before, .login-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.found-list { display: flex; flex-direction: column; gap: 10px; }
+.found-card { padding: 14px; border-radius: 16px; background: var(--bg-elev); border: 1px solid var(--border-strong); display: flex; flex-direction: column; gap: 10px; }
+.pin-note { margin: -4px 0 0; color: var(--text-muted); font-size: 13px; }
+.result-enter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; }
+.result-enter .btn { justify-content: center; min-height: 48px; }
+
+/* 免密碼派車驗證：群主／授權派單員 分頁 */
+.fa-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+.fa-tab { min-height: 42px; border: 0; border-radius: 999px; background: transparent; color: var(--text-sub); font-size: 15px; font-weight: 800; cursor: pointer; transition: background .2s, color .2s; }
+.fa-tab.on { background: var(--card-hover); color: var(--text); border: 1px solid var(--border-strong); }
+#faOwnerPane, #faDriverPane { display: flex; flex-direction: column; gap: 8px; }
+#faOwnerPane[hidden], #faDriverPane[hidden] { display: none; }
+
+/* 派車端司機名單：允許派車開關 */
+.fa-candisp { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: var(--bg-elev); border: 1px solid var(--border); cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text-sub); }
+.fa-candisp input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fa-candisp-sw { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--border-strong); transition: background .22s var(--smooth); }
+.fa-candisp-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .24s var(--spring, var(--smooth)); }
+.fa-candisp.on { color: var(--text); }
+.fa-candisp.on .fa-candisp-sw { background: #34c759; }
+.fa-candisp.on .fa-candisp-sw::after { transform: translateX(18px); }
+.fa-candisp.disabled { opacity: .55; cursor: not-allowed; }
+.result-enter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 14px; }
+.result-enter .btn { justify-content: center; min-height: 48px; }
