@@ -60,7 +60,28 @@ body.page-driver .dtabs .dl-viewseg button{min-height:28px;white-space:nowrap}
 
 /* 分屏活單字卡壓緊：幾分鐘到＋複製鈕同一排，回報捷徑縮成小字；一屏完整露出 2 張 */
 body.page-driver.dl-splitmode .dl-scard{padding:8px 12px 8px;margin-bottom:8px}
-body.page-driver.dl-splitmode .dl-scard .dl-foot{display:none}
+/* 2026-12-24：地圖分屏字卡放回「📍 看招牌・地圖」＋精簡「查看原文」（原本整列 .dl-foot 藏起來；這裡只露兩顆小膠囊，小字維持隱藏） */
+body.page-driver.dl-splitmode .dl-scard .dl-foot{
+  display:flex;align-items:center;justify-content:flex-start;gap:8px;
+  margin-top:7px;padding-top:0;border-top:none;
+}
+body.page-driver.dl-splitmode .dl-scard .dl-foot .dl-status{display:none}
+body.page-driver.dl-splitmode .dl-scard .dl-foot .dl-acts{gap:8px}
+body.page-driver.dl-splitmode .dl-scard .dl-foot .dl-gmaps{
+  min-height:28px;padding:0 11px 0 9px;font-size:12.5px;font-weight:650;gap:4px;
+  background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.24);color:#e2e8f0;
+}
+body.page-driver.dl-splitmode .dl-scard .dl-foot .dl-gmaps svg{width:13px;height:13px}
+body.page-driver.dl-splitmode .dl-scard .dl-foot .dl-rawbtn{
+  min-height:28px;padding:0 10px;font-size:12.5px;font-weight:600;color:#aeb9c9;
+  border-radius:999px;background:transparent;border:1px solid rgba(148,163,184,.16);
+}
+/* 備註膠囊：低彩度、和地址區隔 */
+body.page-driver.dl-splitmode .dl-scard .dl-tags{margin-top:6px;gap:5px}
+body.page-driver.dl-splitmode .dl-scard .dl-tags .dl-t{
+  font-size:12.5px;font-weight:650;padding:3px 9px;border-radius:999px;
+  background:rgba(148,163,184,.12);color:#d6dde7;border:1px solid rgba(148,163,184,.18);
+}
 body.page-driver.dl-splitmode .dl-scard .dl-pick{margin-top:3px}
 body.page-driver.dl-splitmode .dl-scard .dl-claimbar{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 8px;margin:6px 0 0;padding:6px 8px}
 body.page-driver.dl-splitmode .dl-scard .dl-claimtop{margin:0;gap:4px}
