@@ -415,3 +415,13 @@ body.dl-splitmode .dl-map-wrap{height:min(var(--dl-map-h, 292px), 262px)}
 .dl-eta small{font-size:11px;font-weight:700;opacity:.8}
 .dl-eta.on{background:#f1f5f9;color:#0f172a}
 .dl-t.live{background:rgba(148,163,184,.2);color:#f1f5f9;font-variant-numeric:tabular-nums}
+
+/* ===== 地圖升級預覽（20261224）：底圖切換膠囊＋台灣電子地圖不套深色濾鏡 ===== */
+.dl-map-tilebtn{position:absolute;top:10px;right:10px;z-index:460;min-height:32px;padding:0 11px;border-radius:999px;
+  background:rgba(15,23,42,.88);border:1px solid rgba(148,163,184,.32);color:#e2e8f0;font-size:12.5px;font-weight:700;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 4px 12px rgba(2,6,23,.45);white-space:nowrap;
+  transition:transform .12s ease}
+.dl-map-tilebtn:active{transform:scale(.95)}
+#dlMap[data-tile-provider="nlsc"] .leaflet-tile-pane{filter:none}
+#dlMap[data-tile-provider="osm"] .leaflet-tile-pane{filter:none}
+#dlMap[data-tile-provider="nlsc"],#dlMap[data-tile-provider="osm"]{background:#e8e6e1}

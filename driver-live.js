@@ -49,6 +49,10 @@
   let markerCoords = {};
   let lastMapSize = "";
   let userMovedMap = false;   // 使用者拖曳／縮放過 → 之後輪詢絕不改視野
+  // ===== 地圖升級預覽（20261224）：定位後自動放大到周遭＋底圖切換 =====
+  let overviewMode = false;   // 使用者按過「全覽」→ 自動視野維持全覽，不拉回周遭
+  let nearApplied = false;    // 這次定位是否已經自動放大到周遭過（只做一次，之後不打擾）
+  let tileCtl = null;         // 底圖切換控制
   let programmatic = false;   // 程式自己移動地圖時為 true，用來分辨使用者操作
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -180,7 +184,7 @@
         if (map) {
           sizeLayout();
           if (st.selectedKey) focusSelectedOrder(false);
-          else fitAllMarkers(false);
+          else if (!userMovedMap) fitAuto(false);
         }
       }, 60);
     }
@@ -190,18 +194,86 @@
   function startTimer() { if (!timer) timer = setInterval(() => refresh(false), 5000); }
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
 
+  // ===== 底圖：台灣電子地圖（國土測繪中心）／原深色底圖（OpenStreetMap 深色），照派單頁 shared.js 的多重備援做法 =====
+  const DRIVER_TILES = [
+    { key: "dark", label: "深色地圖", short: "深色",
+      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      opts: { maxZoom: 19, maxNativeZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } },
+    { key: "nlsc", label: "台灣電子地圖", short: "台灣",
+      // NLSC WMTS 順序是 {z}/{y}/{x}
+      url: "https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}",
+      opts: { maxZoom: 19, maxNativeZoom: 19, attribution: '&copy; 內政部國土測繪中心' } },
+    { key: "osm", label: "OpenStreetMap", short: "OSM", hidden: true,
+      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      opts: { maxZoom: 19, maxNativeZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } },
+  ];
+  const DRIVER_TILE_KEY = "rideDriverTileProvider";
+  const CHOICES = ["dark", "nlsc"]; // 切換鈕只在這兩種之間切
+  function attachDriverTiles(map) {
+    let idx = 0;
+    try { const i = DRIVER_TILES.findIndex(p => p.key === localStorage.getItem(DRIVER_TILE_KEY)); if (i >= 0 && !DRIVER_TILES[i].hidden) idx = i; } catch (e) {}
+    let layer = null, errors = 0, loaded = 0, watchTimer = null;
+    const autoFailed = {};
+    const wrapBox = document.querySelector(".dl-map-wrap");
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.id = "dlTileBtn"; btn.className = "dl-map-tilebtn";
+    btn.title = "切換底圖";
+    if (wrapBox) wrapBox.appendChild(btn);
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const cur = DRIVER_TILES[idx].key;
+      const next = cur === "nlsc" ? "dark" : "nlsc";
+      Object.keys(autoFailed).forEach(k => delete autoFailed[k]);
+      setProvider(DRIVER_TILES.findIndex(p => p.key === next), true);
+    });
+    function updateLabel(auto) {
+      const p = DRIVER_TILES[idx];
+      btn.textContent = "🗺️ " + p.short;
+      btn.setAttribute("aria-label", "目前底圖：" + p.label + "，點一下切換底圖");
+      btn.setAttribute("data-provider", p.key);
+      map.getContainer().setAttribute("data-tile-provider", p.key);
+      if (auto) btn.classList.add("auto"); else btn.classList.remove("auto");
+    }
+    function setProvider(i, manual) {
+      idx = i;
+      errors = 0; loaded = 0;
+      clearTimeout(watchTimer);
+      if (layer) { map.removeLayer(layer); layer = null; }
+      const p = DRIVER_TILES[idx];
+      layer = L.tileLayer(p.url, Object.assign({ crossOrigin: false }, p.opts));
+      const mine = layer;
+      layer.on("tileerror", () => {
+        if (mine !== layer) return;
+        errors++;
+        if ((errors >= 3 && loaded === 0) || errors >= 6) autoSwitch();
+      });
+      layer.on("tileload", () => { if (mine === layer) { loaded++; errors = Math.max(0, errors - 1); } });
+      layer.addTo(map);
+      // 逾時保護：8 秒內一張都沒載到（例如伺服器卡住不回應、不會觸發 tileerror）→ 自動換備援
+      watchTimer = setTimeout(() => { if (mine === layer && loaded === 0) autoSwitch(); }, 8000);
+      if (manual) { try { localStorage.setItem(DRIVER_TILE_KEY, p.key); } catch (e) {} }
+      updateLabel(!manual && Object.keys(autoFailed).length > 0);
+    }
+    function autoSwitch() {
+      autoFailed[DRIVER_TILES[idx].key] = true;
+      // 備援順序：目前失敗 → 另一種可選底圖 → OSM 原色（最後備援）
+      const order = DRIVER_TILES.map((p, i) => i).filter(i => i !== idx)
+        .sort((a, b) => (DRIVER_TILES[a].hidden ? 1 : 0) - (DRIVER_TILES[b].hidden ? 1 : 0));
+      for (const j of order) if (!autoFailed[DRIVER_TILES[j].key]) { setProvider(j, false); return; }
+    }
+    setProvider(idx, false);
+    return { setProvider, current: () => DRIVER_TILES[idx].key };
+  }
+
   // ===== 地圖初始化 =====
   function ensureMap() {
     if (map || typeof L === "undefined") return;
     const el = $("dlMap");
     if (!el) return;
-    map = L.map(el, { zoomControl: false, attributionControl: true, tap: true })
+    map = L.map(el, { zoomControl: false, attributionControl: true, tap: true, maxZoom: 19 })
       .setView([25.0478, 121.5170], 12);
     L.control.zoom({ position: "bottomright" }).addTo(map);
-    tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-    }).addTo(map);
+    tileCtl = attachDriverTiles(map);
     routeLayer = L.layerGroup().addTo(map);
     markersLayer = L.layerGroup().addTo(map);
     driverLayer = L.layerGroup().addTo(map);
@@ -238,7 +310,9 @@
       return;
     }
     if (loc.pos && recenter) {
-      if (map) map.setView([loc.pos.lat, loc.pos.lng], Math.max(map.getZoom(), 13), { animate: true });
+      // 已定位再按「定位」：回到藍點周遭（並取消全覽模式）
+      overviewMode = false; nearApplied = true;
+      if (map && st.view === "map") focusNearby(true);
       return;
     }
     loc.status = "waiting";
@@ -249,7 +323,7 @@
       loc.status = "ok"; loc.denied = false;
       drawDriver(); renderLocBtn();
       render(false);
-      if (first && map && st.view === "map" && !st.selectedKey && !userMovedMap) fitAllMarkers(true);
+      if (first) { nearApplied = false; maybeFocusNearby(true); }
     };
     const onErr = (err) => {
       if (loc.pos) return;
@@ -271,6 +345,44 @@
     if (loc.pos) { b.textContent = "📍 已定位"; b.classList.add("on"); }
     else if (loc.status === "waiting") { b.textContent = "📍 定位中…"; b.classList.remove("on"); }
     else { b.textContent = "📍 定位"; b.classList.remove("on"); }
+  }
+
+  // ===== 定位周遭視野 =====
+  // 以藍點為中心：預設 zoom 14（約 2～3 公里）；附近 3 公里內有活單時，依最近幾筆自動抓舒適範圍，限制在 13～15
+  const NEAR_ZOOM = 14, NEAR_MIN = 13, NEAR_MAX = 15, NEAR_RADIUS_M = 3000;
+  function nearbyZoom() {
+    if (!map || !loc.pos) return NEAR_ZOOM;
+    const me = L.latLng(loc.pos.lat, loc.pos.lng);
+    const ds = Object.values(markerCoords).map(p => me.distanceTo(L.latLng(p[0], p[1]))).filter(d => d <= NEAR_RADIUS_M).sort((a, b) => a - b);
+    if (!ds.length) return NEAR_ZOOM;
+    const r = Math.max(ds[Math.min(ds.length, 4) - 1] * 1.25, 600); // 至少看得到約 600 公尺
+    const size = map.getSize();
+    const half = Math.max(60, Math.min(size.x, size.y) / 2 - 36);
+    // 每像素公尺數：zoom z 時 156543*cos(lat)/2^z
+    const mpp = r / half;
+    const z = Math.log2(156543.03 * Math.cos(me.lat * Math.PI / 180) / mpp);
+    return Math.max(NEAR_MIN, Math.min(NEAR_MAX, Math.floor(z)));
+  }
+  function focusNearby(animate) {
+    if (!map || !loc.pos) return;
+    const z = nearbyZoom();
+    asProgram(() => {
+      const me = [loc.pos.lat, loc.pos.lng];
+      if (animate !== false && Math.abs(map.getZoom() - z) <= 4) map.flyTo(me, z, { duration: 0.7 });
+      else map.setView(me, z, { animate: animate !== false });
+    }, 1300);
+  }
+  // 自動放大：有定位、在地圖檢視、沒選單、使用者沒自己動過地圖、沒按全覽
+  function maybeFocusNearby(animate) {
+    if (!loc.pos || nearApplied || overviewMode || userMovedMap || st.selectedKey) return;
+    if (!map || st.view !== "map") return;
+    nearApplied = true;
+    focusNearby(animate);
+  }
+  // 自動視野：有定位且沒按全覽 → 周遭；否則全覽
+  function fitAuto(animate) {
+    if (loc.pos && !overviewMode) { nearApplied = true; focusNearby(animate); }
+    else fitAllMarkers(animate);
   }
 
   // ===== 防重疊微移 =====
@@ -849,7 +961,7 @@
     if (routeLayer) routeLayer.clearLayers();
     renderMap(false, false);
     renderList();
-    if (refit && st.view === "map") fitAllMarkers(true);
+    if (refit && st.view === "map") { if (overviewMode || !loc.pos) fitAllMarkers(true); else focusNearby(true); }
   }
   function scrollCardIntoView(key, block) {
     const pane = $("dlListPane");
@@ -1144,11 +1256,16 @@
     // 視野：只在首次載入、切換篩選、或使用者主動操作時調整；使用者拖曳／縮放過後，輪詢絕不改視野
     if (focusSel && sel) focusSelectedOrder(true);
     else if (refitFilter && located.length) {
-      // 使用者主動切換篩選：允許重新框全部
-      fitAllMarkers(hasFittedOnce); hasFittedOnce = true;
-    } else if (!hasFittedOnce && located.length) {
-      fitAllMarkers(false);
+      // 使用者主動切換篩選：允許重新框；有定位時框周遭，否則全覽
+      if (!userMovedMap || !hasFittedOnce) fitAuto(hasFittedOnce);
       hasFittedOnce = true;
+      maybeFocusNearby(true);
+    } else if (!hasFittedOnce && located.length) {
+      fitAuto(false);
+      hasFittedOnce = true;
+      maybeFocusNearby(false);
+    } else if (loc.pos && !nearApplied) {
+      maybeFocusNearby(true);
     }
   }
 
@@ -1445,7 +1562,7 @@
     if (tb) { setTab(tb.dataset.dtab, true); window.scrollTo({ top: 0 }); return; }
     const vb = e.target.closest("#dlViewSeg button[data-view]");
     if (vb) { setView(vb.dataset.view); return; }
-    if (e.target.closest("#dlMapFitBtn")) { if (st.selectedKey) clearSelection(true); else fitAllMarkers(true); return; }
+    if (e.target.closest("#dlMapFitBtn")) { overviewMode = true; if (st.selectedKey) clearSelection(true); else fitAllMarkers(true); return; }
     if (e.target.closest("#dlLocBtn")) { startLocate(true); return; }
     if (e.target.closest("#dlLocStart")) { startLocate(false); return; }
     const sb = e.target.closest(".dl-sortseg button[data-sort]");
@@ -1504,8 +1621,17 @@
   }).catch(() => {});
   setTab(initial, false);
   if (initial !== "live") render(false);
+  // 之前已允許定位：開頁就自動取得定位並放大到周遭（不會跳出詢問）；尚未決定或拒絕則維持原本要按「定位」
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: "geolocation" }).then(ps => {
+        if (ps.state === "granted" && !loc.pos && loc.status === "idle") startLocate(false);
+      }).catch(() => {});
+    }
+  } catch (e) {}
 
   // 測試用：讀取目前排序（不含司機座標）
+  window.__dlMapDebug = () => ({ zoom: map && map.getZoom(), center: map && map.getCenter(), provider: tileCtl && tileCtl.current(), located: !!loc.pos, overviewMode, nearApplied, userMovedMap, nearZoom: loc.pos ? nearbyZoom() : null });
   window.__dlClaimText = buildLineClaimText;  // 測試用
   window.__dlEtaOf = (key) => { const o = st.live && st.live.orders.find(x => x.key === key); return o ? etaOf(o) : null; };
   window.__dlCompliantPhrase = (key) => { const o = st.live && st.live.orders.find(x => x.key === key); return o ? compliantPhrase(o) : null; };
