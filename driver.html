@@ -11,11 +11,12 @@
   <title>司機接單｜多車隊即時派單系統 v2.1</title>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20261224b">
-  <link rel="stylesheet" href="styles.css?v=20261224b">
-  <link rel="stylesheet" href="driver-live.css?v=20261224b">
-  <link rel="stylesheet" href="fleet-auth.css?v=20261224b">
-  <link rel="stylesheet" href="driver-card.css?v=20261224b">
+  <link rel="stylesheet" href="style.css?v=20261224c">
+  <link rel="stylesheet" href="styles.css?v=20261224c">
+  <link rel="stylesheet" href="driver-live.css?v=20261224c">
+  <link rel="stylesheet" href="fleet-auth.css?v=20261224c">
+  <link rel="stylesheet" href="driver-card.css?v=20261224c">
+  <link rel="stylesheet" href="v4-compact.css?v=20261224c">
 </head>
 <body class="page-driver">
   <header class="navbar simple-navbar">
@@ -36,6 +37,15 @@
     <button type="button" aria-label="關閉" style="flex:none;width:32px;height:32px;border:0;border-radius:50%;background:#e8edf2;color:#4a6078;font-size:18px;line-height:1">×</button>
   </div>
   <style>#activeOrderBar[hidden]{display:none!important}</style>
+
+  <!-- v4 預覽：自由聯盟市區短程定位（李家偉回饋）— 一行小字條，點一下看詳情，✕ 關閉 -->
+  <section class="st-banner" id="shortTripBanner" aria-label="本區定位說明" role="button" tabindex="0">
+    <div class="st-txt">
+      <strong>🚕 自由聯盟市區短程活單・開放所有司機免費接</strong><span class="st-more"></span>
+      <span class="st-sub" id="shortTripSub">本區以 100–200 元市區短程、順路補單為主；長途大單機率較低，老司機可自行斟酌。</span>
+    </div>
+    <button type="button" class="st-close" id="shortTripClose" aria-label="關閉說明">✕</button>
+  </section>
 
   <!-- 司機端分頁：車隊派單｜即時活單（即時活單免密碼、免邀請碼） -->
   <nav class="dtabs" id="driverTabs" data-tab="fleet" aria-label="司機端分頁">
@@ -292,16 +302,41 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="map-adapter.js?v=20261224b"></script>
-  <script src="sync-store.js?v=20261224b"></script>
-  <script src="shared.js?v=20261224b"></script>
-  <script src="fleet-auth.js?v=20261224b"></script>
+  <script src="map-adapter.js?v=20261224c"></script>
+  <script src="sync-store.js?v=20261224c"></script>
+  <script src="shared.js?v=20261224c"></script>
+  <script src="fleet-auth.js?v=20261224c"></script>
   <script>FleetAuth.mountDriverSwitch();</script>
-  <script src="driver.js?v=20261224b"></script>
-  <script src="driver-card.js?v=20261224b"></script>
-  <script src="claim-rules.js?v=20261224b"></script>
-  <script src="driver-live.js?v=20261224b"></script>
-  <script src="shared-wish.js?v=20261224b" defer></script>
-  <script src="active-order.js?v=20261224b" defer></script>
+  <script src="driver.js?v=20261224c"></script>
+  <script src="driver-card.js?v=20261224c"></script>
+  <script src="claim-rules.js?v=20261224c"></script>
+  <script src="driver-live.js?v=20261224c"></script>
+  <script src="shared-wish.js?v=20261224c" defer></script>
+  <script src="active-order.js?v=20261224c" defer></script>
+
+<script>
+/* v4 預覽：版面瘦身 — 名片鈕移到第 1 排、地圖／清單切換移到第 2 排、短程說明一行條 */
+(function(){
+  function ready(fn){ if(document.readyState!=="loading") fn(); else document.addEventListener("DOMContentLoaded",fn); }
+  ready(function(){
+    var actions=document.querySelector(".page-driver .nav-actions");
+    var edit=document.getElementById("btnEditDriverCard");
+    if(actions&&edit&&!document.getElementById("v4CardBtn")){
+      var b=document.createElement("button"); b.type="button"; b.id="v4CardBtn"; b.className="v4-cardbtn";
+      b.setAttribute("aria-label","編輯名片／資料"); b.title="編輯名片／資料"; b.textContent="🪪";
+      b.onclick=function(){ edit.click(); }; actions.appendChild(b);
+    }
+    var tabs=document.getElementById("driverTabs"), seg=document.getElementById("dlViewSeg");
+    if(tabs&&seg&&seg.parentNode!==tabs) tabs.appendChild(seg);
+    var banner=document.getElementById("shortTripBanner"), close=document.getElementById("shortTripClose");
+    if(banner){
+      var K="dispatch_short_trip_strip_closed_v4";
+      try{ if(localStorage.getItem(K)==="1") banner.classList.add("st-hidden"); }catch(e){}
+      banner.addEventListener("click",function(e){ if(e.target===close) return; banner.classList.toggle("st-open"); });
+      if(close) close.onclick=function(e){ e.stopPropagation(); banner.classList.add("st-hidden"); try{localStorage.setItem(K,"1")}catch(_){} window.dispatchEvent(new Event("resize")); };
+    }
+  });
+})();
+</script>
 </body>
 </html>

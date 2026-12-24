@@ -11,12 +11,12 @@
   const $ = (id) => document.getElementById(id);
   const qs = new URLSearchParams(location.search);
   const API = qs.get("api") || "https://mac-mini.taild7e31a.ts.net/dispatch/api/live";
-  const FILTERS = ["全部", "雙北", "桃園", "機場", "即時單", "預約單"];
+  const FILTERS = ["即時單", "預約單"]; // v4 預覽：只留即時／預約
   const ROAD_FACTOR = 1.28;
   const st = {
     tab: "fleet",
     view: qs.get("view") === "list" ? "list" : "map", // map = 地圖＋活單分屏
-    filter: "全部",
+    filter: "即時單",
     showGone: true,
     goneCollapsed: true,
     live: null,
@@ -1225,7 +1225,7 @@
     $("dtabLiveN").hidden = false;
     $("dlChips").innerHTML = FILTERS.map(f => {
       const n = d.orders.filter(o => o.status === "喊單中" && match(o, f)).length;
-      return '<button type="button" class="dl-chip' + (st.filter === f ? " on" : "") + '" data-f="' + f + '">' + f + '<span class="n">' + n + '</span></button>';
+      return '<button type="button" class="dl-chip' + (st.filter === f ? " on" : "") + '" data-f="' + f + '">' + (f === "即時單" ? "即時" : f === "預約單" ? "預約" : f) + '<span class="n">' + n + '</span></button>';
     }).join("");
     renderMap(!!refitFilter, false);
     renderList();

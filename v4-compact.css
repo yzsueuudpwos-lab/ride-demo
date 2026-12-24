@@ -1,0 +1,74 @@
+/* v4 預覽：司機接單頁版面大瘦身（只在預覽副本，未上線） */
+body.page-driver .navbar.simple-navbar{padding:6px 12px;min-height:44px;gap:8px}
+body.page-driver .simple-navbar .brand-mark{font-size:18px}
+body.page-driver .simple-navbar .brand-text strong{font-size:17px;line-height:1.2}
+body.page-driver .simple-navbar .brand-text small{display:none}
+body.page-driver .nav-actions{display:flex;align-items:center;gap:6px}
+body.page-driver .nav-actions .sync-pill{padding:4px 8px;font-size:12px;min-height:30px}
+body.page-driver #btnSwitchDispatch{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;font-size:0;display:inline-flex;align-items:center;justify-content:center}
+body.page-driver #btnSwitchDispatch span{font-size:16px}
+body.page-driver .v4-cardbtn{width:34px;height:34px;border:1px solid var(--border);border-radius:50%;background:var(--bg-elev);font-size:16px;display:inline-flex;align-items:center;justify-content:center;padding:0}
+body.page-driver .dcard-bar{display:none!important}
+
+/* 第 2 排：車隊派單／即時活單 ＋ 地圖／清單 */
+body.page-driver .dtabs{top:44px;padding:5px 12px;display:flex;align-items:center;gap:8px;max-width:none}
+body.page-driver .dtabs .dtabs-seg{flex:1;min-width:0;margin:0;padding:3px;border-radius:12px}
+body.page-driver .dtabs-seg button{min-height:34px;font-size:14.5px}
+body.page-driver .dtabs .dl-viewseg{flex:none}
+body.page-driver .dtabs .dl-viewseg button{min-height:30px;min-width:0;padding:0 10px;font-size:13px}
+body.page-driver:not(.dtab-live) .dtabs .dl-viewseg{display:none}
+
+/* 短程定位：一行小字條 26px */
+body.page-driver .st-banner{display:flex;align-items:center;gap:6px;height:26px;margin:4px 12px 0;padding:0 2px 0 8px;background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.22);border-radius:999px;color:#cbd5e1;font-size:12.5px;line-height:26px;box-shadow:none;overflow:hidden;cursor:pointer}
+body.page-driver .st-banner .st-ico,body.page-driver .st-banner .st-toggle{display:none}
+body.page-driver .st-banner .st-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+body.page-driver .st-banner strong{display:inline;font-size:12.5px;font-weight:700;color:#e2e8f0}
+body.page-driver .st-banner .st-sub{display:none}
+body.page-driver .st-banner .st-more{color:#94a3b8;font-weight:600}
+body.page-driver .st-banner .st-close{flex:none;width:22px;height:22px;border:0;border-radius:50%;background:transparent;color:#94a3b8;font-size:14px;line-height:22px;padding:0}
+body.page-driver .st-banner.st-open{height:auto;border-radius:14px;padding:6px 4px 6px 10px;align-items:flex-start}
+body.page-driver .st-banner.st-open .st-txt{white-space:normal}
+body.page-driver .st-banner.st-open .st-sub{display:block;font-size:12.5px;color:#94a3b8;line-height:1.45}
+body.page-driver .st-banner.st-hidden{display:none}
+
+/* 即時活單內容：統計列拿掉、篩選只留兩顆大膠囊 */
+body.page-driver .dl-topbar{display:none!important}
+body.page-driver .dl-shell{padding-top:6px}
+body.page-driver .dl-chips{display:flex;gap:8px;margin:6px 0 6px;padding:0;overflow:visible}
+body.page-driver .dl-chip{flex:1;justify-content:center;min-height:40px;font-size:16px;font-weight:800;display:inline-flex;align-items:center;gap:6px}
+body.page-driver .dl-chip .n{font-size:15px}
+body.page-driver.dl-splitmode .dl-chips{margin-bottom:6px;padding-bottom:0}
+
+/* 地圖：緊接篩選、高度適中 230px；拿掉清單上方的「開啟定位」橫幅 */
+body.page-driver.dl-splitmode .dl-map-pane{margin:0 -12px}
+body.page-driver.dl-splitmode .dl-map-wrap{height:230px!important;min-height:0}
+body.page-driver .dl-sortbar{display:none!important}
+body.page-driver.dl-splitmode .dl-list-pane{padding-top:6px}
+
+/* 第 1 排強制單行 */
+body.page-driver .navbar.simple-navbar{flex-wrap:nowrap!important;gap:6px}
+body.page-driver .simple-navbar .nav-brand{min-width:0;flex:1 1 auto}
+body.page-driver .simple-navbar .brand-text strong{white-space:nowrap;font-size:16px}
+body.page-driver .nav-actions{flex:none;margin-left:auto}
+body.page-driver .nav-actions .sync-pill{white-space:nowrap}
+/* 第 2 排：分頁數字不換行、整體壓低 */
+body.page-driver .dtabs{padding:4px 12px}
+body.page-driver .dtabs .dtabs-seg{padding:3px}
+body.page-driver .dtabs-seg button{min-height:32px;white-space:nowrap;font-size:14px;padding:0 6px}
+body.page-driver .dtabs-seg .dtab-n{line-height:18px;font-size:12px;margin-left:4px}
+body.page-driver .dtabs .dl-viewseg button{min-height:28px;white-space:nowrap}
+
+/* 分屏活單字卡壓緊：幾分鐘到＋複製鈕同一排，回報捷徑縮成小字；一屏完整露出 2 張 */
+body.page-driver.dl-splitmode .dl-scard{padding:8px 12px 8px;margin-bottom:8px}
+body.page-driver.dl-splitmode .dl-scard .dl-foot{display:none}
+body.page-driver.dl-splitmode .dl-scard .dl-pick{margin-top:3px}
+body.page-driver.dl-splitmode .dl-scard .dl-claimbar{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 8px;margin:6px 0 0;padding:6px 8px}
+body.page-driver.dl-splitmode .dl-scard .dl-claimtop{margin:0;gap:4px}
+body.page-driver.dl-splitmode .dl-scard .dl-etalabel{display:none}
+body.page-driver.dl-splitmode .dl-scard .dl-slot{min-width:34px;height:30px;padding:0 8px}
+body.page-driver.dl-splitmode .dl-scard .dl-claim2{min-height:38px;font-size:14.5px;padding:0 8px;white-space:nowrap}
+body.page-driver.dl-splitmode .dl-scard .dl-flow{grid-column:1/-1;margin:0;text-align:center}
+body.page-driver.dl-splitmode .dl-scard .dl-flowtog{min-height:22px;height:22px;font-size:12px;padding:0 8px}
+
+body.page-driver .st-banner strong{font-size:12px;letter-spacing:-.2px}
+body.page-driver .st-banner{gap:2px}

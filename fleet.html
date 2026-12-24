@@ -11,9 +11,9 @@
   <title>車隊群主派單｜多車隊即時派單系統 v2.1</title>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20261224b">
-  <link rel="stylesheet" href="styles.css?v=20261224b">
-  <link rel="stylesheet" href="fleet-auth.css?v=20261224b">
+  <link rel="stylesheet" href="style.css?v=20261224c">
+  <link rel="stylesheet" href="styles.css?v=20261224c">
+  <link rel="stylesheet" href="fleet-auth.css?v=20261224c">
 </head>
 <body class="page-fleet">
   <header class="navbar simple-navbar">
@@ -214,16 +214,16 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="sync-store.js?v=20261224b"></script>
-  <script src="shared.js?v=20261224b"></script>
-  <script src="fleet-auth.js?v=20261224b"></script>
+  <script src="sync-store.js?v=20261224c"></script>
+  <script src="shared.js?v=20261224c"></script>
+  <script src="fleet-auth.js?v=20261224c"></script>
   <script>
     // 派車端權限閘門：沒通過派車權限驗證前，不載入 fleet.js（派車資料完全不載入）
     FleetAuth.guardFleetPage().then(function (ok) {
       if (!ok) return;
-      var s = document.createElement("script"); s.src = "fleet.js?v=20261224b"; document.body.appendChild(s);
+      var s = document.createElement("script"); s.src = "fleet.js?v=20261224c"; document.body.appendChild(s);
     }).catch(function (e) { console.error("dispatch gate error", e); });
   </script>
-  <script src="shared-wish.js?v=20261224b" defer></script>
+  <script src="shared-wish.js?v=20261224c" defer></script>
 </body>
 </html>
