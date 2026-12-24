@@ -1,5 +1,5 @@
 /*
- * 一鍵接單 → 無聊派車 免重填自動加入（join.js，20261224a）
+ * 一鍵接單 → 無聊派車 免重填自動加入（join.js，20261224b）
  * 網址 #join=<base64url JSON {n:稱呼, p:手機, pl:車號, c:車色車型}>。資料放在 # 後面，不會送到伺服器。
  */
 (function () {
@@ -20,6 +20,17 @@
   if (!data || typeof data !== "object") return;
   var name = clean(data.n, 20), phone = clean(data.p, 20).replace(/[^0-9+]/g, ""),
       plate = clean(data.pl, 12).toUpperCase().replace(/\s+/g, ""), car = clean(data.c, 30);
+  // 進行中的派單：記下回接單頁的連結（只收自家接單網址）；結單則清掉
+  var AKEY = "rideDemoActiveGoOrder_v1";
+  var code = clean(data.ac, 6), back = String(data.ao || "");
+  try {
+    if (/^\d{4,6}$/.test(code) && /^https:\/\/mac-mini\.taild7e31a\.ts\.net\/go\/c\/\d{4,6}\?k=[A-Za-z0-9]{4,32}$/.test(back)) {
+      localStorage.setItem(AKEY, JSON.stringify({ ao: back, ac: code, ap: clean(data.ap, 40), at: Date.now() }));
+    } else if (data.ax) {
+      var cur0 = JSON.parse(localStorage.getItem(AKEY) || "null");
+      if (cur0 && cur0.ac === String(data.ax)) localStorage.removeItem(AKEY);
+    }
+  } catch (_) {}
   var alnum = plate.replace(/[^A-Z0-9]/g, "");
   if (alnum.length < 4) return;
 
